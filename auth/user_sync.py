@@ -33,7 +33,15 @@ def _email_claim(claims: dict[str, Any]) -> str | None:
 
 def _user_with_email(db: Session, email: str) -> User | None:
     # Emails are compared case-insensitively (Keycloak lowercases them; legacy rows may not be).
-    return db.execute(select(User).where(func.lower(User.email) == email.lower())).scalar_one_or_none()
+    matches = db.execute(
+        select(User).where(func.lower(User.email) == email.lower()).limit(2)
+    ).scalars().all()
+    if len(matches) > 1:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "Multiple local accounts match this email; an administrator must reconcile them",
+        )
+    return matches[0] if matches else None
 
 
 def _apply_claims(user: User, claims: dict[str, Any], email: str, now: datetime) -> bool:
