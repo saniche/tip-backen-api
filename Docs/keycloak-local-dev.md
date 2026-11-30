@@ -59,9 +59,10 @@ You should see `Realm 'job-process' imported` and `Import finished successfully`
 |---|---|---|
 | `job-process-api` | bearer-only | The API itself; the value required in the token `aud` claim |
 | `job-process-web` | public, Authorization Code + PKCE (S256) | Front-end SPA (redirects allowed for `localhost:4200`, `localhost:5173` and Swagger UI) |
+| `job-process-extension` | public, Authorization Code + PKCE (S256) | Job Posting Analyzer Chrome extension (redirect `https://nodmifmcmbbhpgddnbdokkggbelfoobd.chromiumapp.org/*`, the ID pinned by the extension's manifest `key`; web origin `chrome-extension://nodmifmcmbbhpgddnbdokkggbelfoobd`) |
 | `job-process-dev` | public, direct access (password) grant | Scripts, Postman, quick manual testing. **Dev only** |
 
-The `job-process-web` and `job-process-dev` clients include an audience mapper that adds
+The `job-process-web`, `job-process-extension` and `job-process-dev` clients include an audience mapper that adds
 `job-process-api` to `aud`.
 
 **Users**

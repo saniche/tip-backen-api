@@ -61,6 +61,37 @@
       ]
     },
     {
+      "clientId": "job-process-extension",
+      "name": "Job Posting Analyzer browser extension",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://nodmifmcmbbhpgddnbdokkggbelfoobd.chromiumapp.org/*"
+      ],
+      "webOrigins": [
+        "chrome-extension://nodmifmcmbbhpgddnbdokkggbelfoobd"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      },
+      "protocolMappers": [
+        {
+          "name": "job-process-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "job-process-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "job-process-dev",
       "name": "Local development / Postman (DEV ONLY - do not import in production)",
       "enabled": true,
