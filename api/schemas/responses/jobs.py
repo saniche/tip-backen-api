@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -62,6 +61,32 @@ class JobSummaryResponse(BaseModel):
     created_at: datetime = Field(description="Job record creation time.", examples=["2026-10-23T12:00:00Z"])
 
 
+class JobCriterionResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(description="One requirement, close to the posting's wording.", examples=["Python"])
+    category: str = Field(
+        description=(
+            "education, certification_licence, experience, skill, language, work_authorization, "
+            "clearance, availability or other."
+        ),
+        examples=["skill"],
+    )
+    min_years: int | None = Field(description="Minimum years stated by the posting, if any.", examples=[None])
+    hard_constraint: bool = Field(
+        description="True when not meeting this requirement disqualifies a candidate.", examples=[False]
+    )
+
+
+class JobSalaryDetailsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    min: float | None = Field(description="Lowest stated pay.", examples=[100000])
+    max: float | None = Field(description="Highest stated pay.", examples=[120000])
+    currency: str | None = Field(description="ISO 4217 currency code.", examples=["CAD"])
+    period: str = Field(description="Pay period: hour, day, week, month, year or unspecified.", examples=["year"])
+
+
 class JobDetailResponse(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -77,8 +102,17 @@ class JobDetailResponse(BaseModel):
                 "posting_date": "2026-10-01",
                 "summary": "Build APIs.",
                 "key_responsibilities": ["Build APIs"],
-                "requirements": {"qualifications": [], "skills": ["Python"]},
-                "desirables": {"qualifications": [], "skills": []},
+                "requirements": ["Python"],
+                "desirables": [],
+                "requirement_criteria": [
+                    {"text": "Python", "category": "skill", "min_years": None, "hard_constraint": False}
+                ],
+                "desirable_criteria": [],
+                "salary_details": {"min": 100000, "max": 100000, "currency": "CAD", "period": "year"},
+                "posting_language": "en",
+                "seniority": "intermediate",
+                "employment_type": "full_time",
+                "work_mode": "remote",
                 "tools_and_technologies": ["Python"],
                 "additionals": [],
                 "status": "completed",
@@ -103,12 +137,19 @@ class JobDetailResponse(BaseModel):
     key_responsibilities: list[str] = Field(
         description="Key responsibilities from the posting.", examples=[["Build APIs"]]
     )
-    requirements: dict[str, Any] | list[Any] = Field(
-        description="Required qualifications and skills.", examples=[{"qualifications": [], "skills": ["Python"]}]
+    requirements: list[str] = Field(description="Required criteria as plain text.", examples=[["Python"]])
+    desirables: list[str] = Field(description="Preferred criteria as plain text.", examples=[[]])
+    requirement_criteria: list[JobCriterionResponse] = Field(
+        description="Required criteria with category, minimum years and hard-constraint flag."
     )
-    desirables: dict[str, Any] | list[Any] = Field(
-        description="Preferred qualifications and skills.", examples=[{"qualifications": [], "skills": []}]
+    desirable_criteria: list[JobCriterionResponse] = Field(
+        description="Preferred criteria with category and minimum years."
     )
+    salary_details: JobSalaryDetailsResponse | None = Field(description="Structured pay, when stated.")
+    posting_language: str | None = Field(description="ISO 639-1 language of the posting.", examples=["en"])
+    seniority: str | None = Field(description="Seniority level stated by the posting.", examples=["intermediate"])
+    employment_type: str | None = Field(description="Employment type stated by the posting.", examples=["full_time"])
+    work_mode: str | None = Field(description="onsite, hybrid, remote or unspecified.", examples=["remote"])
     tools_and_technologies: list[str] = Field(description="Tools and technologies mentioned.", examples=[["Python"]])
     additionals: list[str] = Field(description="Additional job details.", examples=[[]])
     status: JobStatus = Field(description="Job normalization state.", examples=["completed"])

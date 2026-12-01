@@ -6139,6 +6139,58 @@
           "totalPages": 0
         }
       },
+      "JobCriterionResponse": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text",
+            "description": "One requirement, close to the posting's wording.",
+            "examples": [
+              "Python"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "title": "Category",
+            "description": "education, certification_licence, experience, skill, language, work_authorization, clearance, availability or other.",
+            "examples": [
+              "skill"
+            ]
+          },
+          "min_years": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Years",
+            "description": "Minimum years stated by the posting, if any.",
+            "examples": [
+              null
+            ]
+          },
+          "hard_constraint": {
+            "type": "boolean",
+            "title": "Hard Constraint",
+            "description": "True when not meeting this requirement disqualifies a candidate.",
+            "examples": [
+              false
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "category",
+          "min_years",
+          "hard_constraint"
+        ],
+        "title": "JobCriterionResponse"
+      },
       "JobDetailResponse": {
         "properties": {
           "id": {
@@ -6276,45 +6328,114 @@
             ]
           },
           "requirements": {
-            "anyOf": [
-              {
-                "additionalProperties": true,
-                "type": "object"
-              },
-              {
-                "items": {},
-                "type": "array"
-              }
-            ],
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
             "title": "Requirements",
-            "description": "Required qualifications and skills.",
+            "description": "Required criteria as plain text.",
             "examples": [
-              {
-                "qualifications": [],
-                "skills": [
-                  "Python"
-                ]
-              }
+              [
+                "Python"
+              ]
             ]
           },
           "desirables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Desirables",
+            "description": "Preferred criteria as plain text.",
+            "examples": [
+              []
+            ]
+          },
+          "requirement_criteria": {
+            "items": {
+              "$ref": "#/components/schemas/JobCriterionResponse"
+            },
+            "type": "array",
+            "title": "Requirement Criteria",
+            "description": "Required criteria with category, minimum years and hard-constraint flag."
+          },
+          "desirable_criteria": {
+            "items": {
+              "$ref": "#/components/schemas/JobCriterionResponse"
+            },
+            "type": "array",
+            "title": "Desirable Criteria",
+            "description": "Preferred criteria with category and minimum years."
+          },
+          "salary_details": {
             "anyOf": [
               {
-                "additionalProperties": true,
-                "type": "object"
+                "$ref": "#/components/schemas/JobSalaryDetailsResponse"
               },
               {
-                "items": {},
-                "type": "array"
+                "type": "null"
               }
             ],
-            "title": "Desirables",
-            "description": "Preferred qualifications and skills.",
-            "examples": [
+            "description": "Structured pay, when stated."
+          },
+          "posting_language": {
+            "anyOf": [
               {
-                "qualifications": [],
-                "skills": []
+                "type": "string"
+              },
+              {
+                "type": "null"
               }
+            ],
+            "title": "Posting Language",
+            "description": "ISO 639-1 language of the posting.",
+            "examples": [
+              "en"
+            ]
+          },
+          "seniority": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seniority",
+            "description": "Seniority level stated by the posting.",
+            "examples": [
+              "intermediate"
+            ]
+          },
+          "employment_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Employment Type",
+            "description": "Employment type stated by the posting.",
+            "examples": [
+              "full_time"
+            ]
+          },
+          "work_mode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Work Mode",
+            "description": "onsite, hybrid, remote or unspecified.",
+            "examples": [
+              "remote"
             ]
           },
           "tools_and_technologies": {
@@ -6412,6 +6533,13 @@
           "key_responsibilities",
           "requirements",
           "desirables",
+          "requirement_criteria",
+          "desirable_criteria",
+          "salary_details",
+          "posting_language",
+          "seniority",
+          "employment_type",
+          "work_mode",
           "tools_and_technologies",
           "additionals",
           "status",
@@ -6426,10 +6554,9 @@
           "additionals": [],
           "company": "Example Co",
           "created_at": "2026-10-23T12:00:00Z",
-          "desirables": {
-            "qualifications": [],
-            "skills": []
-          },
+          "desirable_criteria": [],
+          "desirables": [],
+          "employment_type": "full_time",
           "has_write_access": true,
           "id": "job-123",
           "is_interested": false,
@@ -6439,13 +6566,25 @@
           ],
           "location": "Remote",
           "posting_date": "2026-10-01",
-          "requirements": {
-            "qualifications": [],
-            "skills": [
-              "Python"
-            ]
-          },
+          "posting_language": "en",
+          "requirement_criteria": [
+            {
+              "category": "skill",
+              "hard_constraint": false,
+              "text": "Python"
+            }
+          ],
+          "requirements": [
+            "Python"
+          ],
           "salary": "$100,000 CAD",
+          "salary_details": {
+            "currency": "CAD",
+            "max": 100000,
+            "min": 100000,
+            "period": "year"
+          },
+          "seniority": "intermediate",
           "source": "CompanyWebsite",
           "status": "completed",
           "submitter_id": "user-123",
@@ -6454,7 +6593,8 @@
           "tools_and_technologies": [
             "Python"
           ],
-          "url": "https://jobs.example.com/123"
+          "url": "https://jobs.example.com/123",
+          "work_mode": "remote"
         }
       },
       "JobInterestResponse": {
@@ -6710,6 +6850,72 @@
           "title": "Software Engineer",
           "url": "https://jobs.example.com/123"
         }
+      },
+      "JobSalaryDetailsResponse": {
+        "properties": {
+          "min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min",
+            "description": "Lowest stated pay.",
+            "examples": [
+              100000
+            ]
+          },
+          "max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max",
+            "description": "Highest stated pay.",
+            "examples": [
+              120000
+            ]
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency",
+            "description": "ISO 4217 currency code.",
+            "examples": [
+              "CAD"
+            ]
+          },
+          "period": {
+            "type": "string",
+            "title": "Period",
+            "description": "Pay period: hour, day, week, month, year or unspecified.",
+            "examples": [
+              "year"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "min",
+          "max",
+          "currency",
+          "period"
+        ],
+        "title": "JobSalaryDetailsResponse"
       },
       "JobStatus": {
         "type": "string",

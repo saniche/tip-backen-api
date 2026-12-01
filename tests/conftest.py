@@ -85,15 +85,23 @@ def structured_ai_provider(monkeypatch):
             )
         if operation == "job_normalizer":
             return schema_model(
+                is_single_job_posting=True,
+                rejection_reason="",
                 title="Normalized Software Engineer",
                 company="Normalized Employer",
                 location="Toronto, Ontario",
                 salary="$100,000-$120,000 CAD",
+                salary_details={"min": 100000, "max": 120000, "currency": "CAD", "period": "year"},
                 source="Indeed" if "indeed." in user.lower() else "Other",
                 posting_date="2026-10-15",
+                posting_language="en",
+                seniority="unspecified",
+                employment_type="full_time",
+                work_mode="unspecified",
+                summary="Build APIs for an engineering team.",
                 key_responsibilities=["Build APIs"],
-                requirements=["Python"],
-                desirables=["FastAPI"],
+                requirements=[{"text": "Python", "category": "skill", "min_years": None, "hard_constraint": False}],
+                desirables=[{"text": "FastAPI", "category": "skill", "min_years": None, "hard_constraint": False}],
                 tools_and_technologies=["Python", "FastAPI"],
                 additionals=["Health benefits"],
             )

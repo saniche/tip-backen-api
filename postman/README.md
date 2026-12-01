@@ -136,3 +136,14 @@ job (see `specs/005-application-journal/contracts/api-v1.md`):
   create and delete their own journal entry for the same shared job.
 - **Cleanup**: In the `Cleanup` folder, `DELETE /applications/{id}` verifies removal with `204`, missing
   entry removal with `404`, and confirms the underlying normalized job remains retrievable.
+
+## Job normalization v2 checks
+
+The `Setup: Job for matching` folder also verifies the v2 normalization contract:
+
+- `Get job detail - normalized v2 contract success` checks flat `requirements`/`desirables`, typed
+  `requirement_criteria`/`desirable_criteria` (category, `min_years`, `hard_constraint`), the model-written
+  `summary` (not the raw posting) and the `seniority`, `employment_type`, `work_mode`, `posting_language` and
+  `salary_details` metadata. Assertions are shape-based because the real model output varies.
+- The `... search results page rejected` requests submit a multi-job search page and expect the processing job to
+  fail with `Not a single job posting: <reason>`, the job to be `failed` and not matchable, then delete it.
