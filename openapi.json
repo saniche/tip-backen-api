@@ -2340,6 +2340,16 @@
               }
             }
           },
+          "409": {
+            "description": "The request conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "422": {
             "description": "The request body, query parameters, or uploaded file are invalid.",
             "content": {

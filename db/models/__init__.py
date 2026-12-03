@@ -79,6 +79,7 @@ class ProfileSession(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), index=True)
+    profile_id: Mapped[str | None] = mapped_column(String, ForeignKey("user_profiles.id"), nullable=True)
     status: Mapped[ProfileSessionStatus] = mapped_column(
         Enum(ProfileSessionStatus), default=ProfileSessionStatus.CREATED
     )

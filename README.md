@@ -234,6 +234,20 @@ Content-Type: application/json
 {"output_language": "French"}
 ```
 
+Each session builds a separate profile. The first successful file-processing job creates it; later
+uploads to that session update the same profile without importing values from other profiles.
+Files are merged in upload order (timestamp, then ID): the first populated scalar wins, and list
+entries are combined with case- and whitespace-insensitive matching for strings and full-structure
+matching for objects. Distinct object details remain separate. Existing user-edited fields, including
+lists, remain authoritative. Each upload returns a processing job ID; poll
+`GET /api/v1/processing-jobs/{processing_job_id}` and use its `result_id` to fetch the profile after
+the job is done. If the session's profile has been deleted, further uploads return 409; create a
+new session instead. Sessions created before the profile-session association migration remain
+unlinked and create a new profile if processed again.
+
+Uploaded documents are extraction sources, not templates: placeholders such as `{{FULL_NAME}}`
+are not substituted with profile values.
+
 Use `POST /api/v1/profile` with `{"data": {...}}` to create a profile, and
 `PUT /api/v1/profile/{profile_id}` to merge edits into an existing profile. The update returns 404
 for missing, deleted, or other users' profiles. `GET /api/v1/profile` returns the newest active

@@ -9,6 +9,7 @@ from api.schemas.responses.profiles import UserProfileDetailResponse, UserProfil
 from auth.security import get_current_user
 from candidate_profile.profile_service import (
     apply_profile_edits,
+    begin_profile_write,
     get_owned_profile,
     list_profiles,
     soft_delete_profile,
@@ -79,7 +80,8 @@ def update_user_profile(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    profile = get_owned_profile(db, current_user.id, profile_id)
+    begin_profile_write(db)
+    profile = get_owned_profile(db, current_user.id, profile_id, for_update=True)
     if profile is None:
         raise HTTPException(404, "Profile not found")
     apply_profile_edits(profile, payload.data, payload.output_language, payload.label)
@@ -98,7 +100,8 @@ def update_user_profile(
     responses=error_responses(401, 404, 500),
 )
 def delete_user_profile(profile_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    profile = get_owned_profile(db, current_user.id, profile_id)
+    begin_profile_write(db)
+    profile = get_owned_profile(db, current_user.id, profile_id, for_update=True)
     if profile is None:
         raise HTTPException(404, "Profile not found")
     soft_delete_profile(profile)

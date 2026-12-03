@@ -113,6 +113,29 @@ def test_processing_outbox_migration_upgrades_and_downgrades(tmp_path):
     assert not outbox_columns()
 
 
+def test_profile_session_link_migration_preserves_existing_sessions(tmp_path):
+    database_path = tmp_path / "profile-link.db"
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = f"sqlite+pysqlite:///{database_path}"
+
+    def run(*args):
+        result = _run_alembic(environment, *args)
+        assert result.returncode == 0, result.stderr
+
+    run("upgrade", "016_job_normalization_v2")
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("INSERT INTO profile_sessions (id, user_id, status) VALUES ('old', 'user', 'COMPLETED')")
+    run("upgrade", "head")
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute("SELECT profile_id FROM profile_sessions WHERE id = 'old'").fetchone() == (None,)
+        foreign_keys = connection.execute("PRAGMA foreign_key_list('profile_sessions')").fetchall()
+        assert any(row[2:5] == ("user_profiles", "profile_id", "id") for row in foreign_keys)
+    run("downgrade", "016_job_normalization_v2")
+    with sqlite3.connect(database_path) as connection:
+        assert "profile_id" not in {row[1] for row in connection.execute("PRAGMA table_info('profile_sessions')")}
+        assert connection.execute("SELECT status FROM profile_sessions WHERE id = 'old'").fetchone() == ("COMPLETED",)
+
+
 @pytest.mark.skipif(not os.getenv("TEST_POSTGRES_URL"), reason="Set TEST_POSTGRES_URL to a disposable database")
 def test_processing_outbox_migration_on_postgres():
     from sqlalchemy import create_engine, text
