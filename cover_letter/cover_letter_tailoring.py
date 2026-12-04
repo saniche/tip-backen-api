@@ -5,10 +5,12 @@ added by code in the writer. The LLM only writes greeting, body paragraphs and c
 structured response is validated without checking claims against the profile or job.
 """
 
+import json
 from dataclasses import dataclass, field
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from candidate_profile.serialization import user_profile_to_dict
 from shared.llm_structured import call_openai_structured
 
 MAX_STYLE_REFERENCE_CHARS = 6000
@@ -71,7 +73,7 @@ async def build_cover_letter(
 ) -> tuple[TailoredCoverLetter, str | None]:
     """Returns the letter and an optional warning (e.g. it still deviates from the style reference)."""
     context = {
-        "profile": {k: v for k, v in dict(getattr(profile, "__dict__", {})).items() if k != "AdditionalInformations"},
+        "profile": {k: v for k, v in user_profile_to_dict(profile).items() if k != "AdditionalInformations"},
         "job": getattr(job_data, "__dict__", {}),
         "output_language": output_language,
     }
@@ -87,7 +89,7 @@ async def build_cover_letter(
         if feedback:
             attempt["validation_feedback"] = feedback
         output = await call_openai_structured(
-            system_prompt, str(attempt), CoverLetterOutput, operation="cover_letter_tailoring"
+            system_prompt, json.dumps(attempt, ensure_ascii=False), CoverLetterOutput, operation="cover_letter_tailoring"
         )
         letter = TailoredCoverLetter(**output.model_dump())
         deviation = style_deviation(letter, reference)

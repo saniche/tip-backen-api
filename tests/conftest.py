@@ -5,6 +5,7 @@ os.environ["KEYCLOAK_ISSUER"] = "http://keycloak.test/realms/job-process"
 os.environ["KEYCLOAK_AUDIENCE"] = "job-process-api"
 os.environ.setdefault("DATABASE_URL", "sqlite+pysqlite:///:memory:")
 os.environ.setdefault("AZURE_STORAGE_CONNECTION_STRING", "UseDevelopmentStorage=true")
+os.environ["PII_DETECTOR"] = "code"
 
 import pytest
 from fastapi.testclient import TestClient

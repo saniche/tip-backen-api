@@ -195,6 +195,29 @@ OPENAI_TIMEOUT_SECONDS=60
 Standard automated tests mock OpenAI calls and do not require an API key. Provider failures result
 in a safe service error for matching or a failed processing job for profile, job, and CV workflows.
 
+### Personal-information detection
+
+Profile and CV processing uses best-effort local tokenization before sending text to an external
+LLM, then restores recognized placeholders in the response. It is not guaranteed to detect every
+identifier. City and province, employers, schools, roles, and skills are intentionally retained;
+these values can still identify someone. Never rely on this as complete anonymization.
+Placeholder mappings remain in memory for the call and are not intended for persistence.
+
+`PII_DETECTOR=code` uses local patterns and heuristics and is selected in `.env.example` for
+development. The default, `PII_DETECTOR=gliner`, additionally calls the internal detector for
+profile documents and style references; structured profile JSON uses code-based detection only.
+When the detector is unavailable, affected document and style-reference calls fail rather than
+send unprocessed text. Structured-only calls do not require the detector.
+
+For a production Compose deployment with a `worker` service, include the separate
+`docker-compose.pii.yml` overlay alongside the deployment's base configuration. It creates a
+private internal network and does not publish a detector port. Only attach trusted worker services
+to that network. The detector image downloads pinned model artifacts at build time and uses them
+offline at runtime. It starts with a 2.5 GiB memory limit and two CPU threads; validate actual
+memory, model behavior, and resource limits on the deployment host before production use.
+OpenAI Responses requests use `store=False`; this does not by itself disable abuse-monitoring
+retention.
+
 Cover letters are validated as structured output, but generated claims are not automatically
 fact-checked. A supplied style reference can trigger one length-adjustment retry; a remaining length
 deviation is returned as a warning.

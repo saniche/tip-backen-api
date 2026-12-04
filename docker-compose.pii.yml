@@ -1,0 +1,26 @@
+services:
+  pii-service:
+    build:
+      context: pii_service
+    environment:
+      OMP_NUM_THREADS: ${PII_OMP_NUM_THREADS:-2}
+    mem_limit: 2560m
+    networks:
+      - pii-private
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).read()"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 60s
+  worker:
+    environment:
+      PII_DETECTOR: gliner
+      PII_SERVICE_URL: http://pii-service:8000
+    networks:
+      - default
+      - pii-private
+
+networks:
+  pii-private:
+    internal: true
