@@ -69,3 +69,13 @@ def test_dict_to_user_profile_accepts_case_insensitive_keys():
     assert profile.WorkExperiences[0].Title == "Engineer"
     assert profile.Education[0].Institution == "University"
     assert profile.Education[0].Degree == "BSc"
+
+
+def test_tagline_round_trips_and_legacy_profiles_have_none():
+    profile = dict_to_user_profile({"tagline": "C# · .NET · Azure", "preferred_job_titles": ["Senior Developer"]})
+
+    assert profile.Tagline == "C# · .NET · Azure"
+    assert profile.PreferredJobTitles == ["Senior Developer"]
+    assert user_profile_to_dict(profile)["Tagline"] == "C# · .NET · Azure"
+    assert dict_to_user_profile({"summary": "Python engineer"}).Tagline == ""
+    assert dict_to_user_profile({"tagline": None}).Tagline == ""

@@ -50,6 +50,7 @@ class UserProfile:
     Phone: str = ""
     Location: str = ""
     LinkedIn: str = ""
+    Tagline: str = ""
     Summary: str = ""
     SoftSkills: list[str] = field(default_factory=list)
     Languages: list[str] = field(default_factory=list)
@@ -105,6 +106,8 @@ class ProfileOutput(BaseModel):
     Phone: str
     Location: str
     LinkedIn: str
+    HeadlineTitles: list[str]
+    Tagline: str
     Summary: str
     SoftSkills: list[str]
     CoreCompetences: list[str] | None
@@ -134,8 +137,33 @@ PROFILE_SYSTEM_PROMPT = (
     "for sustained practical work, Advanced for extensive independent work or significant outcomes, and Expert "
     "only for extensive expertise supported by substantial impact, ownership, or mentorship. Omit a skill when "
     "the source does not support a level. Return skills in descending level order: Expert, Advanced, "
-    "Intermediate, Beginner."
+    "Intermediate, Beginner. "
+    "Put in HeadlineTitles the job titles from the title line directly under the candidate's name, split on "
+    "separators such as |, /, comma or middle dot, in their original order; use an empty array when there is "
+    "no such line, and do not copy titles from work experiences into it. In PreferredJobTitles, list any other "
+    "source-supported preferred titles. "
+    "Put in Tagline the single short phrase, list of main technologies, or both, shown under the title line or "
+    "just before the summary, kept in its original form on one line; use an empty string when the documents "
+    "have none. Never create the tagline from the summary and never include the tagline in the Summary. "
+    "Write job titles and the tagline phrase in {output_language}; do not translate technology names or "
+    "proper names."
 )
+
+
+def _one_line(value: str) -> str:
+    return " ".join(value.split())
+
+
+def _unique_titles(titles: list[str]) -> list[str]:
+    unique: list[str] = []
+    seen: set[str] = set()
+    for title in titles:
+        cleaned = _one_line(title)
+        key = cleaned.casefold()
+        if cleaned and key not in seen:
+            seen.add(key)
+            unique.append(cleaned)
+    return unique
 
 
 async def extract_profile(document: Any, output_language: str = "English") -> UserProfile:
@@ -150,6 +178,9 @@ async def extract_profile(document: Any, output_language: str = "English") -> Us
     skills = [SkillEntry(**item.model_dump()) for item in output.Skills]
     level_order = {level: index for index, level in enumerate(SKILL_LEVEL_ORDER)}
     skills.sort(key=lambda skill: level_order[skill.Level])
+    tagline = _one_line(output.Tagline)
+    if tagline.casefold() == _one_line(output.Summary).casefold():
+        tagline = ""
     return UserProfile(
         **output.model_dump(
             exclude={
@@ -159,8 +190,13 @@ async def extract_profile(document: Any, output_language: str = "English") -> Us
                 "Skills",
                 "CoreCompetences",
                 "AdditionalInformations",
+                "HeadlineTitles",
+                "PreferredJobTitles",
+                "Tagline",
             }
         ),
+        Tagline=tagline,
+        PreferredJobTitles=_unique_titles(output.HeadlineTitles + output.PreferredJobTitles),
         CoreCompetences=output.CoreCompetences or [],
         AdditionalInformations=output.AdditionalInformations or [],
         Certifications=[CertificateEntry(**item.model_dump()) for item in output.Certifications],

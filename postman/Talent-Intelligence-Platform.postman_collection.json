@@ -615,7 +615,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('returns the current profile', () => {\n  pm.response.to.have.status(200);\n  const body = pm.response.json();\n  pm.expect(body).to.have.property('id');\n  pm.expect(body.data).to.have.property('summary');\n  pm.expect(body.data).to.have.property('name');\n  pm.expect(body.data).to.have.property('email');\n  pm.expect(body.data).to.have.property('phone');\n  pm.expect(body.data).to.have.property('location');\n  pm.collectionVariables.set('profile_id', body.id);\n  pm.collectionVariables.set('profileData', JSON.stringify(body.data));\n});"
+                  "pm.test('returns the current profile', () => {\n  pm.response.to.have.status(200);\n  const body = pm.response.json();\n  pm.expect(body).to.have.property('id');\n  pm.expect(body.data).to.have.property('summary');\n  pm.expect(body.data).to.have.property('name');\n  pm.expect(body.data).to.have.property('email');\n  pm.expect(body.data).to.have.property('phone');\n  pm.expect(body.data).to.have.property('location');\n  pm.expect(body.data.tagline).to.be.a('string');\n  pm.expect(body.data.preferred_job_titles).to.be.an('array');\n  pm.collectionVariables.set('profile_id', body.id);\n  pm.collectionVariables.set('profileData', JSON.stringify(body.data));\n});"
                 ]
               }
             },
@@ -704,7 +704,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('updates the selected profile', () => {\n  pm.response.to.have.status(200);\n  const body = pm.response.json();\n  pm.expect(body.id).to.eql(pm.collectionVariables.get('profile_id'));\n  pm.expect(body.data.name).to.eql(pm.variables.get('name'));\n  pm.collectionVariables.set('updated_profile_data', JSON.stringify(body.data));\n});"
+                  "pm.test('updates the selected profile', () => {\n  pm.response.to.have.status(200);\n  const body = pm.response.json();\n  pm.expect(body.id).to.eql(pm.collectionVariables.get('profile_id'));\n  pm.expect(body.data.name).to.eql(pm.variables.get('name'));\n  pm.expect(body.data.tagline).to.eql(pm.environment.get('profile_tagline'));\n  pm.collectionVariables.set('updated_profile_data', JSON.stringify(body.data));\n});"
                 ]
               }
             },
@@ -713,7 +713,7 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "const rawProfile = pm.collectionVariables.get(\"profileData\");\r\nif (!rawProfile) {\r\n  throw new Error(\"profileData is empty: run the GET request first.\");\r\n}\r\n\r\nconst profile = JSON.parse(rawProfile);   // deep copy, so everything else stays untouched\r\n\r\nconst dyn = (n) => pm.variables.replaceIn(`{{$${n}}}`);\r\nconst slugify = (s) => s.toLowerCase()\r\n  .normalize(\"NFD\").replace(/[\\u0300-\\u036f]/g, \"\")\r\n  .replace(/[^a-z]+/g, \"-\").replace(/^-|-$/g, \"\");\r\n\r\n// ---- minor edits: header fields only ----\r\nconst first = dyn(\"randomFirstName\");\r\nconst last = dyn(\"randomLastName\");\r\nconst slug = slugify(`${first} ${last}`);\r\n\r\nprofile.name = `${first} ${last}`;\r\npm.variables.set(\"name\",profile.name);\r\n\r\nprofile.email = `${slug.replace(/-/g, \".\")}@example.com`;\r\nprofile.phone = dyn(\"randomPhoneNumber\");\r\n\r\nprofile.location = `${dyn(\"randomCity\")}, ${dyn(\"randomCountry\")}`;\r\nprofile.linkedin = `https://www.linkedin.com/in/${slug}-user/`;\r\n\r\n// Everything else (summary, skills, experiences, education,\r\n// certifications, languages, etc.) is left exactly as returned by the GET.\r\nlet payload = {\r\n    data : profile,\r\n    output_language : \"English\",\r\n}\r\n\r\npm.variables.set(\"payload\", JSON.stringify(payload));"
+                  "const rawProfile = pm.collectionVariables.get(\"profileData\");\r\nif (!rawProfile) {\r\n  throw new Error(\"profileData is empty: run the GET request first.\");\r\n}\r\n\r\nconst profile = JSON.parse(rawProfile);   // deep copy, so everything else stays untouched\r\n\r\nconst dyn = (n) => pm.variables.replaceIn(`{{$${n}}}`);\r\nconst slugify = (s) => s.toLowerCase()\r\n  .normalize(\"NFD\").replace(/[\\u0300-\\u036f]/g, \"\")\r\n  .replace(/[^a-z]+/g, \"-\").replace(/^-|-$/g, \"\");\r\n\r\n// ---- minor edits: header fields only ----\r\nconst first = dyn(\"randomFirstName\");\r\nconst last = dyn(\"randomLastName\");\r\nconst slug = slugify(`${first} ${last}`);\r\n\r\nprofile.name = `${first} ${last}`;\r\npm.variables.set(\"name\",profile.name);\r\n\r\nprofile.email = `${slug.replace(/-/g, \".\")}@example.com`;\r\nprofile.phone = dyn(\"randomPhoneNumber\");\r\n\r\nprofile.location = `${dyn(\"randomCity\")}, ${dyn(\"randomCountry\")}`;\r\nprofile.linkedin = `https://www.linkedin.com/in/${slug}-user/`;\r\nprofile.tagline = pm.environment.get(\"profile_tagline\");\r\n\r\n// Everything else (summary, skills, experiences, education,\r\n// certifications, languages, etc.) is left exactly as returned by the GET.\r\nlet payload = {\r\n    data : profile,\r\n    output_language : \"English\",\r\n}\r\n\r\npm.variables.set(\"payload\", JSON.stringify(payload));"
                 ]
               }
             }
@@ -746,6 +746,57 @@
               ],
               "path": [
                 "profile",
+                "{{profile_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update profile - clear tagline success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('clears the tagline and keeps the other fields', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  const before = JSON.parse(pm.collectionVariables.get('updated_profile_data'));",
+                  "  pm.expect(body.id).to.eql(pm.collectionVariables.get('profile_id'));",
+                  "  pm.expect(body.data.tagline).to.eql('');",
+                  "  pm.expect(body.data.name).to.eql(before.name);",
+                  "  pm.expect(body.data.preferred_job_titles).to.eql(before.preferred_job_titles);",
+                  "  pm.collectionVariables.set('updated_profile_data', JSON.stringify(body.data));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"data\":{\"tagline\":\"\"}}"
+            },
+            "url": {
+              "raw": "{{api_url}}/profiles/{{profile_id}}",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "profiles",
                 "{{profile_id}}"
               ]
             }

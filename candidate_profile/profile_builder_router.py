@@ -108,6 +108,7 @@ async def _run_profile_session(
                 "phone": extracted.Phone,
                 "location": extracted.Location,
                 "linkedin": extracted.LinkedIn,
+                "tagline": extracted.Tagline,
                 "summary": extracted.Summary,
                 "soft_skills": extracted.SoftSkills,
                 "core_competences": extracted.CoreCompetences,

@@ -58,6 +58,7 @@ def dict_to_user_profile(d: dict) -> UserProfile:
         Phone=str(_get_case_insensitive(d, "Phone", "phone", default="") or ""),
         Location=str(_get_case_insensitive(d, "Location", "location", default="") or ""),
         LinkedIn=str(_get_case_insensitive(d, "LinkedIn", "linkedin", default="") or ""),
+        Tagline=str(_get_case_insensitive(d, "Tagline", "tagline", default="") or ""),
         Summary=str(_get_case_insensitive(d, "Summary", "summary", default="") or ""),
         SoftSkills=[str(item) for item in as_list("SoftSkills", "soft_skills")],
         CoreCompetences=[str(item) for item in as_list("CoreCompetences", "core_competences")],
