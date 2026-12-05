@@ -195,6 +195,31 @@ OPENAI_TIMEOUT_SECONDS=60
 Standard automated tests mock OpenAI calls and do not require an API key. Provider failures result
 in a safe service error for matching or a failed processing job for profile, job, and CV workflows.
 
+### Personal-information detection
+
+Profile and CV processing uses best-effort local tokenization before sending text to an external
+LLM, then restores recognized placeholders in the response. It is not guaranteed to detect every
+identifier. City and province, employers, schools, roles, and skills are intentionally retained;
+these values can still identify someone. Never rely on this as complete anonymization.
+Placeholder mappings remain in memory for the call and are not intended for persistence.
+If a response contains unresolved privacy placeholders and no warning collector is active,
+processing fails instead of saving the incomplete response.
+
+`PII_DETECTOR=code` uses local patterns and heuristics and is selected in `.env.example` for
+development. The default, `PII_DETECTOR=gliner`, additionally calls the internal detector for
+profile documents and style references; structured profile JSON uses code-based detection only.
+When the detector is unavailable, affected document and style-reference calls fail rather than
+send unprocessed text. Structured-only calls do not require the detector.
+
+For a production Compose deployment with a `worker` service, include the separate
+`docker-compose.pii.yml` overlay alongside the deployment's base configuration. It creates a
+private internal network and does not publish a detector port. Only attach trusted worker services
+to that network. The detector image downloads pinned model artifacts at build time and uses them
+offline at runtime. It starts with a 2.5 GiB memory limit and two CPU threads; validate actual
+memory, model behavior, and resource limits on the deployment host before production use.
+OpenAI Responses requests use `store=False`; this does not by itself disable abuse-monitoring
+retention.
+
 Cover letters are validated as structured output, but generated claims are not automatically
 fact-checked. A supplied style reference can trigger one length-adjustment retry; a remaining length
 deviation is returned as a warning.
@@ -233,6 +258,20 @@ Content-Type: application/json
 
 {"output_language": "French"}
 ```
+
+Each session builds a separate profile. The first successful file-processing job creates it; later
+uploads to that session update the same profile without importing values from other profiles.
+Files are merged in upload order (timestamp, then ID): the first populated scalar wins, and list
+entries are combined with case- and whitespace-insensitive matching for strings and full-structure
+matching for objects. Distinct object details remain separate. Existing user-edited fields, including
+lists, remain authoritative. Each upload returns a processing job ID; poll
+`GET /api/v1/processing-jobs/{processing_job_id}` and use its `result_id` to fetch the profile after
+the job is done. If the session's profile has been deleted, further uploads return 409; create a
+new session instead. Sessions created before the profile-session association migration remain
+unlinked and create a new profile if processed again.
+
+Uploaded documents are extraction sources, not templates: placeholders such as `{{FULL_NAME}}`
+are not substituted with profile values.
 
 Use `POST /api/v1/profile` with `{"data": {...}}` to create a profile, and
 `PUT /api/v1/profile/{profile_id}` to merge edits into an existing profile. The update returns 404

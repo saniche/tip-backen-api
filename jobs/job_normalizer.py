@@ -20,8 +20,9 @@ from api.schemas.responses.jobs import (
     NormalizedJobsResponse,
 )
 from auth.security import get_current_user
+from jobs.criteria import criterion_texts, typed_criteria
 from jobs.interest_service import contains_pattern, ensure_interest, list_interests, remove_interest
-from jobs.job_service import normalize_job_content
+from jobs.job_service import NORMALIZATION_PROMPT_VERSION, NotAJobPostingError, normalize_job_content
 from shared.database import SessionLocal, get_db
 from shared.models import (
     ApplicationJournal,
@@ -36,13 +37,6 @@ from shared.retry import is_transient_failure
 
 router = APIRouter(prefix="/jobs")
 logger = logging.getLogger("tip-api")
-
-SYSTEM_PROMPT = (
-    "You extract structured job posting data from raw text (which may contain one or more distinct "
-    "postings, e.g. a scraped search-results page). Extract every distinct posting found. Never invent "
-    "details not present in the text — use null for missing optional fields and an empty array for "
-    "missing lists."
-)
 
 
 async def _run_job_normalization(
@@ -62,17 +56,31 @@ async def _run_job_normalization(
         processing_job.status = ProcessingJobStatus.RUNNING
         job.status = "processing"
         db.commit()
-        structured = await normalize_job_content(job.url or "", job.summary or "")
+        structured = await normalize_job_content(job.url or "", job.raw_content or job.summary or "")
         for field in ("title", "company", "location"):
             if client_metadata and client_metadata.get(field) is not None:
                 structured[field] = client_metadata[field]
         for key, value in structured.items():
             database_field = {"requirements": "required", "desirables": "desirable"}.get(key, key)
             setattr(job, database_field, value)
+        job.normalization_version = NORMALIZATION_PROMPT_VERSION
         job.status = "completed"
         processing_job.status = ProcessingJobStatus.DONE
         processing_job.result_id = job.id
         ensure_interest(db, processing_job.user_id, job.id)
+        db.commit()
+    except NotAJobPostingError as exc:
+        logger.warning(
+            "Job normalization rejected the content", extra={"processing_job_id": processing_job_id}
+        )
+        db.rollback()
+        processing_job = db.get(ProcessingJob, processing_job_id)
+        job = db.get(Job, job_id)
+        if processing_job is not None:
+            processing_job.status = ProcessingJobStatus.FAILED
+            processing_job.error = f"Not a single job posting: {exc}"[:500]
+        if job is not None:
+            job.status = "failed"
         db.commit()
     except Exception as exc:
         logger.exception("Job normalization failed", extra={"processing_job_id": processing_job_id})
@@ -118,7 +126,7 @@ async def normalize_job(
         title=payload.title if payload.title is not None else "",
         company=payload.company,
         location=payload.location,
-        summary=payload.content,
+        raw_content=payload.content,
         submitter_id=current_user.id,
         status="pending",
     )
@@ -327,8 +335,15 @@ def get_job(job_id: str, current_user: User = Depends(get_current_user), db: Ses
         "posting_date": job.posting_date,
         "summary": job.summary,
         "key_responsibilities": job.key_responsibilities,
-        "requirements": job.required,
-        "desirables": job.desirable,
+        "requirements": criterion_texts(job.required),
+        "desirables": criterion_texts(job.desirable),
+        "requirement_criteria": typed_criteria(job.required),
+        "desirable_criteria": [{**item, "hard_constraint": False} for item in typed_criteria(job.desirable)],
+        "salary_details": job.salary_details,
+        "posting_language": job.posting_language,
+        "seniority": job.seniority,
+        "employment_type": job.employment_type,
+        "work_mode": job.work_mode,
         "tools_and_technologies": job.tools_and_technologies,
         "additionals": job.additionals,
         "status": job.status,

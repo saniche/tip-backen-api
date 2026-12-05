@@ -1298,6 +1298,244 @@
             }
           },
           "response": []
+        },
+        {
+          "name": "Get job detail - normalized v2 contract success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const body = pm.response.json();\nconst CATEGORIES = ['education', 'certification_licence', 'experience', 'skill', 'language',\n  'work_authorization', 'clearance', 'availability', 'other'];\nconst criterionKeys = ['text', 'category', 'min_years', 'hard_constraint'];\nconst rawContent = (pm.iterationData && pm.iterationData.get('content')) ||\n  pm.collectionVariables.get('jobPostingContent') || '';\n\npm.test('returns the normalized job detail', () => {\n  pm.response.to.have.status(200);\n  pm.expect(body.id).to.eql(pm.collectionVariables.get('job_id'));\n  pm.expect(body.status).to.eql('completed');\n  pm.expect(body).to.not.have.property('raw_content');\n});\n\npm.test('requirements and desirables are flat lists of text', () => {\n  pm.expect(body.requirements).to.be.an('array');\n  pm.expect(body.desirables).to.be.an('array');\n  [...body.requirements, ...body.desirables].forEach(text => pm.expect(text).to.be.a('string').and.not.empty);\n});\n\npm.test('typed criteria are atomic, categorized and aligned with the flat lists', () => {\n  pm.expect(body.requirement_criteria).to.be.an('array');\n  pm.expect(body.desirable_criteria).to.be.an('array');\n  [...body.requirement_criteria, ...body.desirable_criteria].forEach(criterion => {\n    pm.expect(criterion).to.have.all.keys(...criterionKeys);\n    pm.expect(criterion.text).to.be.a('string').and.not.empty;\n    pm.expect(CATEGORIES).to.include(criterion.category);\n    pm.expect(criterion.hard_constraint).to.be.a('boolean');\n    if (criterion.min_years !== null) pm.expect(criterion.min_years).to.be.a('number').and.within(1, 40);\n  });\n  pm.expect(body.requirement_criteria.map(c => c.text)).to.eql(body.requirements);\n  pm.expect(body.desirable_criteria.map(c => c.text)).to.eql(body.desirables);\n  pm.expect(body.requirements.length + body.desirables.length, 'the setup posting lists requirements').to.be.above(0);\n});\n\npm.test('desirables are never hard constraints', () => {\n  body.desirable_criteria.forEach(criterion => pm.expect(criterion.hard_constraint).to.eql(false));\n});\n\npm.test('summary is a short model-written summary, not the raw posting', () => {\n  pm.expect(body.summary).to.be.a('string').and.not.empty;\n  pm.expect(body.summary.trim()).to.not.eql(rawContent.trim());\n  pm.expect(body.summary.length).to.be.below(Math.max(rawContent.length, 1200));\n});\n\npm.test('exposes typed metadata', () => {\n  pm.expect(['intern', 'junior', 'intermediate', 'senior', 'lead', 'manager', 'director', 'executive',\n    'unspecified']).to.include(body.seniority);\n  pm.expect(['full_time', 'part_time', 'contract', 'temporary', 'internship', 'freelance', 'unspecified'])\n    .to.include(body.employment_type);\n  pm.expect(['onsite', 'hybrid', 'remote', 'unspecified']).to.include(body.work_mode);\n  pm.expect(body.posting_language).to.match(/^[a-z]{2}$/);\n  if (body.salary_details !== null) {\n    pm.expect(body.salary_details).to.have.all.keys('min', 'max', 'currency', 'period');\n    pm.expect(['hour', 'day', 'week', 'month', 'year', 'unspecified']).to.include(body.salary_details.period);\n  }\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/jobs/{{job_id}}",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "jobs",
+                "{{job_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Normalize job - search results page rejected",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('queues normalization of the search-results page', () => {\n  pm.response.to.have.status(202);\n  const body = pm.response.json();\n  pm.expect(body.status).to.eql('processing');\n  pm.collectionVariables.set('rejected_job_id', body.id);\n  pm.collectionVariables.set('rejected_processing_job_id', body.processing_job_id);\n  pm.collectionVariables.unset('rejected_poll_tries');\n});"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const rnd = (n) => Array.from({ length: n }, () => Math.floor(Math.random() * 10)).join('');\nconst content = [\n  'Jobs in Ottawa, ON - 3 results',\n  '',\n  'Registered Nurse - Ottawa Hospital - Ottawa, ON - $45-$52 an hour - Posted 2 days ago',\n  'Payroll Accountant - Northwind Finance - Kanata, ON - Full-time - Posted 5 days ago',\n  'Warehouse Associate - Lakeside Logistics - Ottawa, ON - Shift work - Posted today',\n  '',\n  'Page 1 of 1 | Create a job alert for these results'\n].join('\\n');\npm.variables.set('rejected_payload', JSON.stringify({\n  url: `https://ca.indeed.com/jobs?q=all&l=Ottawa&start=${rnd(6)}`,\n  content\n}));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/jobs/normalize",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "jobs",
+                "normalize"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{{rejected_payload}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get rejected normalization status - failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const MAX_RETRIES = 30;\nconst DELAY_MS = 5000;\nconst KEY = 'rejected_poll_tries';\nconst tries = Number(pm.collectionVariables.get(KEY) || 0);\nconst body = pm.response.code === 200 ? pm.response.json() : undefined;\nif (body && ['pending', 'running'].includes(body.status) && tries < MAX_RETRIES) {\n  pm.collectionVariables.set(KEY, tries + 1);\n  setTimeout(() => pm.execution.setNextRequest(pm.info.requestName), DELAY_MS);\n} else {\n  pm.collectionVariables.unset(KEY);\n  pm.test('fails normalization with the rejection reason', () => {\n    pm.response.to.have.status(200);\n    pm.expect(body.status).to.eql('failed');\n    pm.expect(body.result_id).to.be.null;\n    pm.expect(body.error).to.match(/^Not a single job posting: .+/);\n  });\n}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/processing-jobs/{{rejected_processing_job_id}}",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "processing-jobs",
+                "{{rejected_processing_job_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get rejected job - failed status",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('marks the rejected job as failed and keeps it out of normalized jobs', () => {\n  pm.response.to.have.status(200);\n  const body = pm.response.json();\n  pm.expect(body.id).to.eql(pm.collectionVariables.get('rejected_job_id'));\n  pm.expect(body.status).to.eql('failed');\n  pm.expect(body.requirements).to.eql([]);\n  pm.expect(body.requirement_criteria).to.eql([]);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/jobs/{{rejected_job_id}}",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "jobs",
+                "{{rejected_job_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Match rejected job - failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('refuses to match a rejected job', () => {\n  pm.response.to.have.status(400);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/matching",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "matching"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\"job_ids\": [\"{{rejected_job_id}}\"]}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Delete rejected job - success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('deletes the rejected job', () => {\n  pm.response.to.have.status(204);\n  pm.collectionVariables.unset('rejected_job_id');\n  pm.collectionVariables.unset('rejected_processing_job_id');\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{api_url}}/jobs/{{rejected_job_id}}",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "jobs",
+                "{{rejected_job_id}}"
+              ]
+            }
+          },
+          "response": []
         }
       ]
     },
@@ -5177,6 +5415,14 @@
     },
     {
       "key": "profile_other_token",
+      "value": ""
+    },
+    {
+      "key": "rejected_job_id",
+      "value": ""
+    },
+    {
+      "key": "rejected_processing_job_id",
       "value": ""
     }
   ]

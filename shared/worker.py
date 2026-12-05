@@ -99,13 +99,22 @@ def _fail_exhausted(db: Session, job: ProcessingJob, outbox: ProcessingOutbox) -
     }
     message = messages.get(outbox.task_name, "Background processing failed")
     if outbox.task_name == "profile":
-        session = db.get(ProfileSession, arguments["session_id"])
+        from candidate_profile.profile_service import begin_profile_write
+
+        begin_profile_write(db)
+        session = db.execute(
+            select(ProfileSession).where(ProfileSession.id == arguments["session_id"]).with_for_update()
+        ).scalar_one_or_none()
         if session is not None:
             session.status = ProfileSessionStatus.FAILED
         for file in db.execute(select(UserFile).where(UserFile.session_id == arguments["session_id"])).scalars():
-            if file.status != ProfileFileStatus.COMPLETED:
+            if file.status == ProfileFileStatus.PROCESSING or (
+                file.status == ProfileFileStatus.PENDING and file.id == arguments.get("file_id")
+            ):
                 file.status = ProfileFileStatus.FAILED
                 file.error = message
+            elif session is not None and file.status == ProfileFileStatus.PENDING:
+                session.status = ProfileSessionStatus.PROCESSING
     elif outbox.task_name == "job_normalize":
         normalized_job = db.get(Job, arguments["job_id"])
         if normalized_job is not None:

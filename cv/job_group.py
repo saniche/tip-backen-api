@@ -8,6 +8,7 @@ the title joins the distinct titles. A single-job group is returned unchanged.
 from collections import Counter
 from dataclasses import dataclass
 
+from jobs.criteria import to_matching_groups
 from matching.llm_matching import JobData
 
 MAX_ITEMS_PER_LIST = 30
@@ -54,8 +55,8 @@ def _merge_requirements(values: list) -> dict | list | None:
 def _job_to_data(job) -> JobData:
     return JobData(
         title=job.title,
-        required=job.required,
-        desirable=job.desirable,
+        required=to_matching_groups(job.required),
+        desirable=to_matching_groups(job.desirable),
         tools_and_technologies=list(job.tools_and_technologies or []),
         key_responsibilities=list(job.key_responsibilities or []),
         summary=job.summary,
@@ -74,8 +75,8 @@ def merge_jobs(jobs: list) -> MergedJob:
     companies = {job.company for job in jobs if job.company}
     data = JobData(
         title=" / ".join(titles),
-        required=_merge_requirements([job.required for job in jobs]),
-        desirable=_merge_requirements([job.desirable for job in jobs]),
+        required=_merge_requirements([to_matching_groups(job.required) for job in jobs]),
+        desirable=_merge_requirements([to_matching_groups(job.desirable) for job in jobs]),
         tools_and_technologies=_ranked_union([_clean(job.tools_and_technologies) for job in jobs]),
         key_responsibilities=_ranked_union([_clean(job.key_responsibilities) for job in jobs], limit=20),
         # Per-posting summaries cannot be quoted as one evidence phrase, so a group has none.

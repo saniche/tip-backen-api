@@ -21,15 +21,41 @@ import logging
 import os
 import time
 from abc import ABC, abstractmethod
+from contextvars import ContextVar
 from typing import Type, TypeVar
 
 from openai import AsyncOpenAI, OpenAIError
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from shared.config import OPENAI_MODELS, OPENAI_REASONING_EFFORT, OPENAI_TIMEOUT_SECONDS
+from shared.pii import PrivacyError, tokenize_input
 
 T = TypeVar("T", bound=BaseModel)
 logger = logging.getLogger("tip-api")
+_SENSITIVE_OPERATIONS = {"profile_builder", "job_matching", "cv_tailoring", "cover_letter_tailoring"}
+_PRIVACY_WARNINGS: ContextVar[list[str] | None] = ContextVar("privacy_warnings", default=None)
+_TOKEN_WARNING = "Some privacy placeholders could not be restored; review the result."
+_TOKEN_INSTRUCTIONS = (
+    "\nPrivacy placeholders beginning with PII_ represent source values. Copy each placeholder exactly "
+    "when referring to that value; do not alter, invent, translate, or expand placeholders."
+)
+
+
+class SanitizedInput(str):
+    """Marks input that passed the local privacy boundary."""
+
+
+def begin_privacy_warnings():
+    return _PRIVACY_WARNINGS.set([])
+
+
+def privacy_warning() -> str | None:
+    warnings = _PRIVACY_WARNINGS.get()
+    return "; ".join(dict.fromkeys(warnings)) if warnings else None
+
+
+def end_privacy_warnings(token) -> None:
+    _PRIVACY_WARNINGS.reset(token)
 
 
 class StructuredProviderError(Exception):
@@ -66,6 +92,8 @@ class OpenAIProvider(StructuredLLMProvider):
     async def complete(
         self, system: str, user: str, schema_model: Type[T], *, operation: str, model: str | None = None
     ) -> T:
+        if operation in _SENSITIVE_OPERATIONS and not isinstance(user, SanitizedInput):
+            raise StructuredProviderError("Sensitive input has not passed the privacy boundary.")
         started_at = time.perf_counter()
         api_key = os.environ.get("OPENAI_API_KEY")
         if not api_key:
@@ -84,6 +112,7 @@ class OpenAIProvider(StructuredLLMProvider):
                     input=user,
                     text_format=schema_model,
                     reasoning={"effort": OPENAI_REASONING_EFFORT},
+                    store=False,
                 )
             if response.output_parsed is None:
                 raise StructuredProviderError("External processing did not return a usable result.")
@@ -188,4 +217,32 @@ async def call_openai_structured(
     pass can rename this to `call_structured_llm()` across the codebase once a second provider
     actually exists and the name stops matching reality.
     """
-    return await get_llm_provider().complete(system, user, schema_model, operation=operation, model=model)
+    if operation not in _SENSITIVE_OPERATIONS:
+        if operation != "job_normalizer":
+            raise StructuredProviderError("External processing operation is not registered.")
+        return await get_llm_provider().complete(system, user, schema_model, operation=operation, model=model)
+    if not isinstance(user, str) or not isinstance(system, str):
+        raise StructuredProviderError("Sensitive input must be locally extracted text.")
+    try:
+        sanitized, tokenizer = await tokenize_input(user, operation)
+        sanitized_system = await tokenizer.mask(system)
+        result = await get_llm_provider().complete(
+            sanitized_system + _TOKEN_INSTRUCTIONS,
+            SanitizedInput(sanitized),
+            schema_model,
+            operation=operation,
+            model=model,
+        )
+        restored, unresolved = tokenizer.restore(result.model_dump())
+        output = schema_model.model_validate(restored)
+        if unresolved:
+            warnings = _PRIVACY_WARNINGS.get()
+            logger.warning("Structured provider returned unresolved privacy placeholders (operation=%s)", operation)
+            if warnings is None:
+                raise StructuredProviderError("External processing returned unresolved privacy placeholders.")
+            warnings.append(_TOKEN_WARNING)
+        return output
+    except PrivacyError as exc:
+        raise StructuredProviderError(str(exc)) from exc
+    except ValidationError as exc:
+        raise StructuredProviderError("External processing returned an invalid restored result.") from exc

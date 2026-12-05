@@ -79,6 +79,7 @@ class ProfileSession(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True, default=_uuid)
     user_id: Mapped[str] = mapped_column(String, ForeignKey("users.id"), index=True)
+    profile_id: Mapped[str | None] = mapped_column(String, ForeignKey("user_profiles.id"), nullable=True)
     status: Mapped[ProfileSessionStatus] = mapped_column(
         Enum(ProfileSessionStatus), default=ProfileSessionStatus.CREATED
     )
@@ -125,12 +126,20 @@ class Job(Base):
     salary: Mapped[str | None] = mapped_column(String, nullable=True)
     source: Mapped[str | None] = mapped_column(String, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Submitted posting text: kept for re-normalization, never sent to matching or tailoring.
+    raw_content: Mapped[str | None] = mapped_column(Text, nullable=True)
     posting_date: Mapped[str | None] = mapped_column(String, nullable=True)
     key_responsibilities: Mapped[list] = mapped_column(JSON, default=list)
     required: Mapped[dict | list] = mapped_column(JSON, default=dict)
     desirable: Mapped[dict | list] = mapped_column(JSON, default=dict)
     tools_and_technologies: Mapped[list] = mapped_column(JSON, default=list)
     additionals: Mapped[list] = mapped_column(JSON, default=list)
+    salary_details: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    posting_language: Mapped[str | None] = mapped_column(String, nullable=True)
+    seniority: Mapped[str | None] = mapped_column(String, nullable=True)
+    employment_type: Mapped[str | None] = mapped_column(String, nullable=True)
+    work_mode: Mapped[str | None] = mapped_column(String, nullable=True)
+    normalization_version: Mapped[str | None] = mapped_column(String, nullable=True)
     status: Mapped[str] = mapped_column(String, default="completed")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
     submitter_id: Mapped[str | None] = mapped_column(String, ForeignKey("users.id"), nullable=True, index=True)

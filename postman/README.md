@@ -63,6 +63,8 @@ Docker containers on pull requests and before deployment from `main`. Configure 
 `OPENAI_API_KEY` Actions secret; the collection runs real structured-processing requests and
 therefore uses that OpenAI account. The workflow publishes test totals in the run summary and
 uploads the JUnit XML report and Newman log as the `postman-results` artifact.
+The Postman stack explicitly uses `PII_DETECTOR=code`; this best-effort mode does not provide
+complete anonymization and must only be used with test data.
 
 Run the same stack locally with Docker Compose:
 
@@ -136,3 +138,14 @@ job (see `specs/005-application-journal/contracts/api-v1.md`):
   create and delete their own journal entry for the same shared job.
 - **Cleanup**: In the `Cleanup` folder, `DELETE /applications/{id}` verifies removal with `204`, missing
   entry removal with `404`, and confirms the underlying normalized job remains retrievable.
+
+## Job normalization v2 checks
+
+The `Setup: Job for matching` folder also verifies the v2 normalization contract:
+
+- `Get job detail - normalized v2 contract success` checks flat `requirements`/`desirables`, typed
+  `requirement_criteria`/`desirable_criteria` (category, `min_years`, `hard_constraint`), the model-written
+  `summary` (not the raw posting) and the `seniority`, `employment_type`, `work_mode`, `posting_language` and
+  `salary_details` metadata. Assertions are shape-based because the real model output varies.
+- The `... search results page rejected` requests submit a multi-job search page and expect the processing job to
+  fail with `Not a single job posting: <reason>`, the job to be `failed` and not matchable, then delete it.

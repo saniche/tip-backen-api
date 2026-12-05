@@ -1,9 +1,12 @@
+import json
+
 import pytest
 from pydantic import BaseModel, ConfigDict
 
 import shared.llm_structured as llm_structured
 from shared.llm_structured import (
     OpenAIProvider,
+    SanitizedInput,
     StructuredLLMProvider,
     StructuredProviderError,
     call_openai_structured,
@@ -43,10 +46,15 @@ async def test_call_openai_structured_delegates_to_whatever_provider_is_active()
     fake = FakeProvider()
     set_llm_provider(fake)
 
-    result = await call_openai_structured("sys", "usr", ExampleOutput, operation="job_matching")
+    result = await call_openai_structured("sys", json.dumps({"profile": {}}), ExampleOutput, operation="job_matching")
 
     assert result.value == "handled-by-fake:job_matching"
-    assert fake.calls == [{"system": "sys", "user": "usr", "operation": "job_matching", "model": None}]
+    call = fake.calls[0]
+    assert call["system"] == "sys" + llm_structured._TOKEN_INSTRUCTIONS
+    assert isinstance(call["user"], SanitizedInput)
+    assert json.loads(call["user"]) == {"profile": {}}
+    assert call["operation"] == "job_matching"
+    assert call["model"] is None
 
 
 def test_get_llm_provider_defaults_to_openai(monkeypatch):

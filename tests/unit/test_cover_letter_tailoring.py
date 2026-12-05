@@ -1,4 +1,4 @@
-import ast
+import json
 
 import pytest
 from pydantic import ValidationError
@@ -22,7 +22,7 @@ def _provider(monkeypatch, outputs):
     calls = []
 
     async def fake(system, user, schema_model, **kwargs):
-        calls.append({"system": system, "context": ast.literal_eval(user)})
+        calls.append({"system": system, "context": json.loads(user)})
         greeting, paragraphs, closing = outputs[min(len(calls) - 1, len(outputs) - 1)]
         return schema_model(greeting=greeting, paragraphs=paragraphs, closing=closing)
 
