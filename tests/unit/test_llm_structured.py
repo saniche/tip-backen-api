@@ -1,3 +1,4 @@
+import json
 import logging
 
 import pytest
@@ -40,13 +41,14 @@ async def test_structured_call_uses_operation_model_and_validates_response(monke
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr(llm_structured, "AsyncOpenAI", Client)
 
-    result = await call_openai_structured("system", "user", ExampleOutput, operation=operation)
+    user = json.dumps({"profile": {}})
+    result = await call_openai_structured("system", user, ExampleOutput, operation=operation)
 
     assert result.value == "valid"
     assert captured["client"] == {"api_key": "test-key", "timeout": llm_structured.OPENAI_TIMEOUT_SECONDS}
     assert captured["request"]["model"] == llm_structured.OPENAI_MODELS[operation]
-    assert captured["request"]["instructions"] == "system"
-    assert captured["request"]["input"] == "user"
+    assert captured["request"]["instructions"] == "system" + llm_structured._TOKEN_INSTRUCTIONS
+    assert json.loads(captured["request"]["input"]) == {"profile": {}}
     assert captured["request"]["text_format"] is ExampleOutput
     assert captured["request"]["reasoning"] == {"effort": llm_structured.OPENAI_REASONING_EFFORT}
     assert "temperature" not in captured["request"]
