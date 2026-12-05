@@ -338,7 +338,7 @@ def get_job(job_id: str, current_user: User = Depends(get_current_user), db: Ses
         "requirements": criterion_texts(job.required),
         "desirables": criterion_texts(job.desirable),
         "requirement_criteria": typed_criteria(job.required),
-        "desirable_criteria": typed_criteria(job.desirable),
+        "desirable_criteria": [{**item, "hard_constraint": False} for item in typed_criteria(job.desirable)],
         "salary_details": job.salary_details,
         "posting_language": job.posting_language,
         "seniority": job.seniority,

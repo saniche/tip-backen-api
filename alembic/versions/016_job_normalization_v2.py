@@ -30,6 +30,24 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    jobs = sa.table(
+        "jobs",
+        sa.column("id", sa.String()),
+        sa.column("required", sa.JSON()),
+        sa.column("desirable", sa.JSON()),
+    )
+    connection = op.get_bind()
+    for row in connection.execute(sa.select(jobs.c.id, jobs.c.required, jobs.c.desirable)):
+        updates = {}
+        for column in ("required", "desirable"):
+            criteria = getattr(row, column)
+            if isinstance(criteria, list) and criteria and all(isinstance(item, dict) for item in criteria):
+                updates[column] = {
+                    "qualifications": [item["text"] for item in criteria if item.get("hard_constraint")],
+                    "skills": [item["text"] for item in criteria if not item.get("hard_constraint")],
+                }
+        if updates:
+            connection.execute(jobs.update().where(jobs.c.id == row.id).values(**updates))
     op.execute("UPDATE jobs SET summary = raw_content WHERE raw_content IS NOT NULL")
     with op.batch_alter_table("jobs") as batch_op:
         batch_op.drop_column("normalization_version")

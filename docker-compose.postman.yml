@@ -9,6 +9,7 @@ x-app: &app
     KEYCLOAK_REALM: job-process
     KEYCLOAK_AUDIENCE: job-process-api
     OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    PII_DETECTOR: code
     AZURE_STORAGE_CONNECTION_STRING: UseDevelopmentStorage=true
     LOCAL_BLOB_DIRECTORY: /data/blob
     WORKER_LOCK_DIRECTORY: /data/worker-locks

@@ -202,6 +202,8 @@ LLM, then restores recognized placeholders in the response. It is not guaranteed
 identifier. City and province, employers, schools, roles, and skills are intentionally retained;
 these values can still identify someone. Never rely on this as complete anonymization.
 Placeholder mappings remain in memory for the call and are not intended for persistence.
+If a response contains unresolved privacy placeholders and no warning collector is active,
+processing fails instead of saving the incomplete response.
 
 `PII_DETECTOR=code` uses local patterns and heuristics and is selected in `.env.example` for
 development. The default, `PII_DETECTOR=gliner`, additionally calls the internal detector for

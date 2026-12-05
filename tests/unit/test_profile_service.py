@@ -1,7 +1,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
 
-from sqlalchemy import create_engine
+import pytest
 from sqlalchemy.orm import Session
 
 from candidate_profile.profile_service import (
@@ -11,7 +11,7 @@ from candidate_profile.profile_service import (
     get_owned_profile,
     merge_profile_values,
 )
-from shared.database import Base
+from shared.database import Base, create_database_engine
 from shared.models import UserProfile
 
 
@@ -90,8 +90,10 @@ def test_session_merge_keeps_user_edited_empty_and_list_values():
     assert evidence == {"name": "user_edited", "languages": "user_edited"}
 
 
-def test_profile_write_lock_preserves_overlapping_edit_and_build(tmp_path):
-    engine = create_engine(f"sqlite+pysqlite:///{tmp_path / 'profiles.db'}")
+@pytest.mark.parametrize("in_memory", [False, True])
+def test_profile_write_lock_preserves_overlapping_edit_and_build(tmp_path, in_memory):
+    url = "sqlite+pysqlite:///:memory:" if in_memory else f"sqlite+pysqlite:///{tmp_path / 'profiles.db'}"
+    engine = create_database_engine(url)
     Base.metadata.create_all(engine)
     with Session(engine) as db:
         profile = UserProfile(user_id="user", data={"name": "Old"}, evidence={})
@@ -99,7 +101,7 @@ def test_profile_write_lock_preserves_overlapping_edit_and_build(tmp_path):
         db.commit()
         profile_id = profile.id
 
-    locked, editor_started, release = Event(), Event(), Event()
+    locked, editor_started, editor_locked, release = Event(), Event(), Event(), Event()
 
     def build():
         with Session(engine) as db:
@@ -117,6 +119,7 @@ def test_profile_write_lock_preserves_overlapping_edit_and_build(tmp_path):
         with Session(engine) as db:
             editor_started.set()
             begin_profile_write(db)
+            editor_locked.set()
             profile = get_owned_profile(db, "user", profile_id, for_update=True)
             assert profile is not None
             apply_profile_edits(profile, {"name": "Edited"}, None, None)
@@ -127,6 +130,7 @@ def test_profile_write_lock_preserves_overlapping_edit_and_build(tmp_path):
             build_future = pool.submit(build)
             edit_future = pool.submit(edit)
             assert editor_started.wait(5)
+            assert not editor_locked.wait(0.2)
             release.set()
             build_future.result(timeout=10)
             edit_future.result(timeout=10)

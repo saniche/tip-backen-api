@@ -27,7 +27,7 @@ _URL = re.compile(
     r"(?:(?:https?://|www\.)[^\s<>\"')\]]+|(?:linkedin\.com/in|github\.com|gitlab\.com)/[\w./-]+)",
     re.I,
 )
-_PHONE = re.compile(r"(?<!\w)(?:\+\d{1,3}[\s.-]?)?(?:\(?\d{2,4}\)?[\s.-]?){2,4}\d{2,4}(?!\w)")
+_PHONE = re.compile(r"(?<!\w)(?:\+\d{1,3}[ \t.-]?)?(?:\(?\d{2,4}\)?[ \t.-]?){2,4}\d{2,4}(?!\w)")
 _POSTAL = re.compile(r"\b[A-CEGHJ-NPR-TVXY]\d[A-CEGHJ-NPR-TV-Z][ -]?\d[A-CEGHJ-NPR-TV-Z]\d\b", re.I)
 _ADDRESS = re.compile(
     r"\b\d{1,6}\s+(?:(?:[\wÀ-ÿ.'-]+\s+){0,5}"
@@ -89,7 +89,7 @@ def _code_spans(text: str, known: list[tuple[str, str]]) -> list[Span]:
         if label == "PHONE":
             digits = re.sub(r"\D", "", value)
             if len(digits) >= 10:
-                body = r"[\s().-]*".join(re.escape(digit) for digit in digits)
+                body = r"[ \t().-]*".join(re.escape(digit) for digit in digits)
                 pattern = r"(?<!\w)\+?" + body + r"(?!\w)"
             else:
                 continue
@@ -209,8 +209,16 @@ class Tokenizer:
             restored = [self.restore(item) for item in value]
             return [item for item, _ in restored], any(warning for _, warning in restored)
         if isinstance(value, dict):
-            restored = {key: self.restore(item) for key, item in value.items()}
-            return {key: item for key, (item, _) in restored.items()}, any(warning for _, warning in restored.values())
+            restored = {}
+            unresolved = False
+            for key, item in value.items():
+                restored_key, key_warning = self.restore(key)
+                restored_item, item_warning = self.restore(item)
+                if restored_key in restored:
+                    raise PrivacyError("Restored privacy placeholders produced duplicate keys.")
+                restored[restored_key] = restored_item
+                unresolved = unresolved or key_warning or item_warning
+            return restored, unresolved
         return value, False
 
 

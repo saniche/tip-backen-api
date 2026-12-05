@@ -63,6 +63,8 @@ Docker containers on pull requests and before deployment from `main`. Configure 
 `OPENAI_API_KEY` Actions secret; the collection runs real structured-processing requests and
 therefore uses that OpenAI account. The workflow publishes test totals in the run summary and
 uploads the JUnit XML report and Newman log as the `postman-results` artifact.
+The Postman stack explicitly uses `PII_DETECTOR=code`; this best-effort mode does not provide
+complete anonymization and must only be used with test data.
 
 Run the same stack locally with Docker Compose:
 
