@@ -100,7 +100,7 @@ def _register(path: str, kind: str, label: str) -> None:
         name=f"upload_default_{kind}",
     )
     async def upload(
-        file: UploadFile = File(...),
+        file: UploadFile = File(..., json_schema_extra={"format": "binary"}),
         current_user: User = Depends(get_current_user),
         db: Session = Depends(get_db),
     ):

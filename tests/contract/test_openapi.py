@@ -66,11 +66,16 @@ def test_operation_ids_are_unique_and_protected_routes_use_bearer_auth():
 
 def test_file_upload_and_download_contracts_are_documented():
     schema = app.openapi()
-    assert (
-        "multipart/form-data"
-        in schema["paths"]["/api/v1/profile/sessions/{session_id}/files"]["post"]["requestBody"]["content"]
-    )
-    assert "multipart/form-data" in schema["paths"]["/api/v1/defaults/cv/file"]["post"]["requestBody"]["content"]
+    for path in (
+        "/api/v1/profile/sessions/{session_id}/files",
+        "/api/v1/defaults/cv/file",
+        "/api/v1/defaults/cover-letter/file",
+    ):
+        content = schema["paths"][path]["post"]["requestBody"]["content"]
+        ref = content["multipart/form-data"]["schema"]["$ref"]
+        upload = schema["components"]["schemas"][ref.rsplit("/", 1)[-1]]["properties"]["file"]
+        assert upload["type"] == "string"
+        assert upload["format"] == "binary"
     download = schema["paths"]["/api/v1/cv/{tailored_cv_id}/download"]["get"]["responses"]["200"]
     assert download["content"]["text/markdown"]["schema"] == {"type": "string", "format": "binary"}
     assert "X-Temporary-Download-URL" in download["headers"]

@@ -237,9 +237,10 @@ async def call_openai_structured(
         output = schema_model.model_validate(restored)
         if unresolved:
             warnings = _PRIVACY_WARNINGS.get()
-            if warnings is not None:
-                warnings.append(_TOKEN_WARNING)
             logger.warning("Structured provider returned unresolved privacy placeholders (operation=%s)", operation)
+            if warnings is None:
+                raise StructuredProviderError("External processing returned unresolved privacy placeholders.")
+            warnings.append(_TOKEN_WARNING)
         return output
     except PrivacyError as exc:
         raise StructuredProviderError(str(exc)) from exc

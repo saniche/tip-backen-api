@@ -56,6 +56,19 @@ async def test_unstructured_names_and_overlapping_spans_are_fully_masked(monkeyp
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("known_phone", [False, True])
+async def test_phone_after_date_is_masked_in_full(monkeypatch, newline, known_phone):
+    monkeypatch.setenv("PII_DETECTOR", "code")
+    text = f"Date of birth: 1990-01-01{newline}613-555-0199"
+    tokenizer = pii.Tokenizer({"Phone": "613-555-0199"} if known_phone else None)
+    masked = await tokenizer.mask(text, unstructured=True)
+    assert "1990-01-01" not in masked
+    assert "613" not in masked and "0199" not in masked
+    assert tokenizer.restore(masked) == (text, False)
+
+
+@pytest.mark.asyncio
 async def test_style_reference_uses_gliner_but_structured_profile_does_not(monkeypatch):
     monkeypatch.setenv("PII_DETECTOR", "gliner")
     calls = []
@@ -136,4 +149,37 @@ async def test_unresolved_tokens_are_reported(monkeypatch):
         assert llm.privacy_warning() is not None
     finally:
         llm.end_privacy_warnings(token)
+        llm.set_llm_provider(None)
+
+
+@pytest.mark.asyncio
+async def test_unresolved_tokens_fail_without_warning_collector():
+    class Provider(llm.StructuredLLMProvider):
+        async def complete(self, system, user, schema_model, *, operation, model=None):
+            return schema_model(value="{{PII_PERSON_BROKEN_1}}")
+
+    llm.set_llm_provider(Provider())
+    try:
+        with pytest.raises(llm.StructuredProviderError, match="unresolved privacy placeholders"):
+            await llm.call_openai_structured(
+                "system", json.dumps({"profile": {"Name": "Ada Lovelace"}}), Output, operation="job_matching"
+            )
+    finally:
+        llm.set_llm_provider(None)
+
+
+@pytest.mark.asyncio
+async def test_unresolved_tokens_in_output_keys_fail():
+    class MappingOutput(BaseModel):
+        values: dict[str, str]
+
+    class Provider(llm.StructuredLLMProvider):
+        async def complete(self, system, user, schema_model, *, operation, model=None):
+            return schema_model(values={"{{PII_PERSON_BROKEN_1}}": "value"})
+
+    llm.set_llm_provider(Provider())
+    try:
+        with pytest.raises(llm.StructuredProviderError, match="unresolved privacy placeholders"):
+            await llm.call_openai_structured("system", '{"profile": {}}', MappingOutput, operation="job_matching")
+    finally:
         llm.set_llm_provider(None)

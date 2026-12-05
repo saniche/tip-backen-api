@@ -228,7 +228,7 @@ def create_profile_session(
 )
 async def upload_profile_file(
     session_id: str,
-    file: UploadFile = File(...),
+    file: UploadFile = File(..., json_schema_extra={"format": "binary"}),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):

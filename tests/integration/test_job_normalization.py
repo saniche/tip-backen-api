@@ -1,8 +1,11 @@
 import time
 
+import pytest
+
 import jobs.job_normalizer as job_normalizer
 from jobs.job_service import NotAJobPostingError
 from shared.llm_structured import StructuredProviderError
+from shared.models import Job
 from tests.keycloak_stub import issue_token
 
 
@@ -121,6 +124,37 @@ def test_job_detail_exposes_typed_criteria_and_keeps_raw_text_out_of_summary(cli
     assert job["salary_details"]["currency"] == "CAD"
     assert job["posting_language"] == "en"
     assert job["employment_type"] == "full_time"
+
+
+@pytest.mark.parametrize(
+    "desirables",
+    [
+        {"qualifications": ["PMP"], "skills": ["Python"]},
+        [
+            {"text": "PMP", "category": "certification_licence", "min_years": None, "hard_constraint": True},
+            {"text": "Python", "category": "skill", "min_years": None, "hard_constraint": False},
+        ],
+    ],
+)
+def test_job_detail_never_marks_desirables_as_hard_constraints(client, database_session, desirables):
+    token = issue_token(client, "legacy-desirables@example.com")["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    job = Job(
+        title="Legacy",
+        required={"qualifications": ["Required"], "skills": []},
+        desirable=desirables,
+    )
+    database_session.add(job)
+    database_session.commit()
+    job_id = job.id
+    database_session.close()
+
+    response = client.get(f"/api/v1/jobs/{job_id}", headers=headers)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["requirement_criteria"][0]["hard_constraint"] is True
+    assert [item["text"] for item in result["desirable_criteria"]] == ["PMP", "Python"]
+    assert all(not item["hard_constraint"] for item in result["desirable_criteria"])
 
 
 def test_content_that_is_not_a_job_posting_fails_with_the_reason(client, monkeypatch):

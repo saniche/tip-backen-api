@@ -1,4 +1,5 @@
 import ast
+import json
 import os
 import shutil
 import sqlite3
@@ -136,6 +137,42 @@ def test_profile_session_link_migration_preserves_existing_sessions(tmp_path):
         assert connection.execute("SELECT status FROM profile_sessions WHERE id = 'old'").fetchone() == ("COMPLETED",)
 
 
+def test_job_normalization_downgrade_restores_legacy_criteria(tmp_path):
+    database_path = tmp_path / "job-downgrade.db"
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = f"sqlite+pysqlite:///{database_path}"
+
+    def run(*args):
+        result = _run_alembic(environment, *args)
+        assert result.returncode == 0, result.stderr
+
+    run("upgrade", "016_job_normalization_v2")
+    required = [
+        {"text": "BSc", "category": "education", "min_years": None, "hard_constraint": True},
+        {"text": "Python", "category": "skill", "min_years": None, "hard_constraint": False},
+    ]
+    desirable = [{"text": "Cloud", "category": "skill", "min_years": None, "hard_constraint": False}]
+    legacy = {"qualifications": ["Legacy"], "skills": ["SQL"]}
+    with sqlite3.connect(database_path) as connection:
+        connection.execute(
+            "INSERT INTO jobs (id, title, raw_content, required, desirable) VALUES (?, ?, ?, ?, ?)",
+            ("typed", "Typed", "Original posting", json.dumps(required), json.dumps(desirable)),
+        )
+        connection.execute(
+            "INSERT INTO jobs (id, title, required, desirable) VALUES (?, ?, ?, ?)",
+            ("legacy", "Legacy", json.dumps(legacy), json.dumps(["Optional"])),
+        )
+    run("downgrade", "015_keycloak_users")
+    with sqlite3.connect(database_path) as connection:
+        row = connection.execute("SELECT summary, required, desirable FROM jobs WHERE id='typed'").fetchone()
+        old_row = connection.execute("SELECT required, desirable FROM jobs WHERE id='legacy'").fetchone()
+    assert row[0] == "Original posting"
+    assert json.loads(row[1]) == {"qualifications": ["BSc"], "skills": ["Python"]}
+    assert json.loads(row[2]) == {"qualifications": [], "skills": ["Cloud"]}
+    assert json.loads(old_row[0]) == legacy
+    assert json.loads(old_row[1]) == ["Optional"]
+
+
 @pytest.mark.skipif(not os.getenv("TEST_POSTGRES_URL"), reason="Set TEST_POSTGRES_URL to a disposable database")
 def test_processing_outbox_migration_on_postgres():
     from sqlalchemy import create_engine, text
@@ -153,12 +190,37 @@ def test_processing_outbox_migration_on_postgres():
         assert result.returncode == 0, result.stderr
         engine = create_engine(environment["DATABASE_URL"])
         try:
-            with engine.connect() as connection:
+            with engine.begin() as connection:
                 assert connection.execute(text("SELECT count(*) FROM processing_outbox")).scalar_one() == 0
+                connection.execute(
+                    text(
+                        "INSERT INTO jobs (id, title, raw_content, required, desirable) "
+                        "VALUES ('typed', 'Typed', 'Original posting', CAST(:required AS JSON), "
+                        "CAST(:desirable AS JSON))"
+                    ),
+                    {
+                        "required": json.dumps([
+                            {"text": "Licence", "hard_constraint": True},
+                            {"text": "Python", "hard_constraint": False},
+                        ]),
+                        "desirable": json.dumps([{"text": "Cloud", "hard_constraint": False}]),
+                    },
+                )
         finally:
             engine.dispose()
         result = _run_alembic(environment, "downgrade", "013_tailoring_documents")
         assert result.returncode == 0, result.stderr
+        engine = create_engine(environment["DATABASE_URL"])
+        try:
+            with engine.connect() as connection:
+                row = connection.execute(
+                    text("SELECT summary, required, desirable FROM jobs WHERE id='typed'")
+                ).one()
+                assert row.summary == "Original posting"
+                assert row.required == {"qualifications": ["Licence"], "skills": ["Python"]}
+                assert row.desirable == {"qualifications": [], "skills": ["Cloud"]}
+        finally:
+            engine.dispose()
     finally:
         with admin.begin() as connection:
             connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))

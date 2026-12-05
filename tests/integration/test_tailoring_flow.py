@@ -134,7 +134,7 @@ def test_default_documents_are_only_a_style_reference_and_are_optional(client, m
     detail = _detail(client, headers, _tailor(client, headers, **both))
 
     assert json.loads(seen["cv"])["style_reference"] == "My usual CV voice"
-    assert "'style_reference': 'My usual letter voice'" in seen["letter"]
+    assert json.loads(seen["letter"])["style_reference"] == "My usual letter voice"
     assert "Python engineer" in seen["cv"] and "Python engineer" in seen["letter"]
     assert detail["status"] == "completed"
 
