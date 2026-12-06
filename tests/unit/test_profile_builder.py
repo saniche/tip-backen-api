@@ -78,7 +78,7 @@ async def test_extract_profile_converts_typed_structured_output(monkeypatch):
     assert profile.Education[0].Completed is True
     assert "in French" in captured["system"]
     assert "only explicitly stated" in captured["system"]
-    assert "Omit a skill when the source does not support a level" in captured["system"]
+    assert "Expert only for extensive expertise" in captured["system"]
 
 
 def _output(schema, **overrides):

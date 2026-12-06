@@ -31,8 +31,9 @@ async def test_structured_profile_masks_known_values_and_restores_exact_spelling
         "job": {"title": "Engineer"},
     }
     masked, tokenizer = await pii.tokenize_input(json.dumps(original), "job_matching")
+    visible = pii._TOKEN.sub("", masked)  # placeholder IDs are random hex and may contain digits like 613
     for secret in ("Ada", "Lovelace", "Ada@example.test", "613", "linkedin.com"):
-        assert secret not in masked
+        assert secret not in visible
     data = json.loads(masked)
     assert data["profile"]["Summary"].endswith(" in Ottawa. Call " + data["profile"]["Summary"].split("Call ")[1])
     assert "Acme" in data["profile"]["Summary"]
