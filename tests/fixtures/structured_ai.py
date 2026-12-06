@@ -4,6 +4,8 @@ PROFILE_RESPONSE = {
     "Phone": "",
     "Location": "",
     "LinkedIn": "",
+    "HeadlineTitles": [],
+    "Tagline": "",
     "Summary": "Python engineer",
     "SoftSkills": [],
     "CoreCompetences": [],

@@ -540,3 +540,58 @@ def test_exhausted_job_does_not_fail_another_pending_upload(client, monkeypatch)
     statuses = {file["id"]: file["status"] for file in detail["files"]}
     assert statuses == {first["file_id"]: "failed", second["file_id"]: "pending"}
     assert detail["status"] == "processing"
+
+
+def test_first_document_with_tagline_wins_and_headline_titles_stay_first(client, monkeypatch):
+    token = issue_token(client, "profile-tagline-merge@example.com")["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    session_id = client.post("/api/v1/profile/sessions", headers=headers).json()["id"]
+
+    async def extract(document, output_language="English"):
+        return {
+            "plain.txt": UserProfile(Name="Ada", PreferredJobTitles=["Senior .NET Developer", "Cloud Architect"]),
+            "tagged.txt": UserProfile(
+                Name="Ada", Tagline="Building reliable cloud services · C# · Azure",
+                PreferredJobTitles=["Software Engineer", "Senior .NET Developer"],
+            ),
+            "other.txt": UserProfile(Name="Ada", Tagline="C# · .NET · SQL", PreferredJobTitles=["Team Lead"]),
+        }[document["name"]]
+
+    monkeypatch.setattr(profile_builder_router, "extract_profile", extract)
+    for filename in ("plain.txt", "tagged.txt", "other.txt"):
+        response = client.post(
+            f"/api/v1/profile/sessions/{session_id}/files", headers=headers,
+            files={"file": (filename, filename.encode(), "text/plain")},
+        )
+        assert response.status_code == 202
+
+    data = client.get("/api/v1/profile", headers=headers).json()["data"]
+    assert data["tagline"] == "Building reliable cloud services · C# · Azure"
+    assert data["preferred_job_titles"] == [
+        "Senior .NET Developer", "Cloud Architect", "Software Engineer", "Team Lead"
+    ]
+
+
+def test_cleared_tagline_survives_reprocessing(client, monkeypatch):
+    token = issue_token(client, "profile-tagline-edit@example.com")["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    session_id = client.post("/api/v1/profile/sessions", headers=headers).json()["id"]
+
+    async def extract(document, output_language="English"):
+        return UserProfile(Name="Ada", Tagline="C# · .NET")
+
+    monkeypatch.setattr(profile_builder_router, "extract_profile", extract)
+
+    def upload(filename):
+        assert client.post(
+            f"/api/v1/profile/sessions/{session_id}/files", headers=headers,
+            files={"file": (filename, b"resume", "text/plain")},
+        ).status_code == 202
+
+    upload("first.txt")
+    profile = client.get("/api/v1/profile", headers=headers).json()
+    assert profile["data"]["tagline"] == "C# · .NET"
+    cleared = client.patch(f"/api/v1/profiles/{profile['id']}", headers=headers, json={"data": {"tagline": ""}})
+    assert cleared.status_code == 200
+    upload("second.txt")
+    assert client.get("/api/v1/profile", headers=headers).json()["data"]["tagline"] == ""

@@ -331,3 +331,16 @@ def test_list_tailoring_requests_excludes_requests_without_job_ids(client):
     assert response.status_code == 200
     assert len(response.json()) == 1
     assert response.json()[0]["job_ids"] == jobs
+
+
+def test_profile_without_tagline_tailors_and_then_accepts_one(client):
+    headers, _, jobs = _setup(client, "legacy-tagline@example.com", job_count=1)
+    profile = client.get(f"{API}/profile", headers=headers).json()
+    assert "tagline" not in profile["data"]
+
+    assert _detail(client, headers, _tailor(client, headers, job_ids=jobs, cv_mode="general"))["status"] == "completed"
+    edited = client.patch(
+        f"{API}/profiles/{profile['id']}", headers=headers, json={"data": {"tagline": "Python · FastAPI"}}
+    )
+    assert edited.status_code == 200
+    assert _detail(client, headers, _tailor(client, headers, job_ids=jobs, cv_mode="general"))["status"] == "completed"

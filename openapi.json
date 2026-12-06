@@ -5219,10 +5219,14 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Data",
-            "description": "Structured profile information.",
+            "description": "Structured profile information. `tagline` (string, empty when the documents have none) is absent from profiles created before it existed; `preferred_job_titles` lists the headline titles first.",
             "examples": [
               {
-                "summary": "Python engineer"
+                "preferred_job_titles": [
+                  "Backend Engineer"
+                ],
+                "summary": "Python engineer",
+                "tagline": "Python · FastAPI"
               }
             ]
           },
@@ -7620,10 +7624,11 @@
               }
             ],
             "title": "Data",
-            "description": "Profile fields to update; omitted fields remain unchanged.",
+            "description": "Profile fields to update; omitted fields remain unchanged. `tagline` is an optional single line (short phrase and/or main stack); send an empty string or null to clear it. `preferred_job_titles` lists the headline titles first.",
             "examples": [
               {
-                "summary": "Updated summary"
+                "summary": "Updated summary",
+                "tagline": ""
               }
             ]
           },
@@ -7664,7 +7669,8 @@
         "title": "ProfilePatch",
         "example": {
           "data": {
-            "summary": "Updated summary"
+            "summary": "Updated summary",
+            "tagline": "Building reliable APIs · Python · FastAPI"
           },
           "label": "Engineering profile"
         }
@@ -7838,13 +7844,14 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Data",
-            "description": "Profile data to save.",
+            "description": "Profile data to save. `tagline` is an optional single line (short phrase and/or main stack); send an empty string or null to clear it. `preferred_job_titles` lists the headline titles first.",
             "examples": [
               {
                 "skills": [
                   "Python"
                 ],
-                "summary": "Python engineer"
+                "summary": "Python engineer",
+                "tagline": "Python · FastAPI"
               }
             ]
           },
@@ -7881,7 +7888,12 @@
         "title": "ProfileUpdate",
         "example": {
           "data": {
-            "summary": "Python engineer"
+            "preferred_job_titles": [
+              "Backend Engineer",
+              "Python Developer"
+            ],
+            "summary": "Python engineer",
+            "tagline": "Building reliable APIs · Python · FastAPI"
           },
           "output_language": "English"
         }
@@ -8592,10 +8604,14 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Data",
-            "description": "Structured profile information.",
+            "description": "Structured profile information. `tagline` (string, empty when the documents have none) is absent from profiles created before it existed; `preferred_job_titles` lists the headline titles first.",
             "examples": [
               {
-                "summary": "Python engineer"
+                "preferred_job_titles": [
+                  "Backend Engineer"
+                ],
+                "summary": "Python engineer",
+                "tagline": "Python · FastAPI"
               }
             ]
           }

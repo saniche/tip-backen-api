@@ -71,7 +71,13 @@ class CurrentProfileResponse(BaseModel):
         description="Owning account identifier, retained for response compatibility.", examples=["user-123"]
     )
     data: dict[str, Any] = Field(
-        description="Structured profile information.", examples=[{"summary": "Python engineer"}]
+        description=(
+            "Structured profile information. `tagline` (string, empty when the documents have none) is absent "
+            "from profiles created before it existed; `preferred_job_titles` lists the headline titles first."
+        ),
+        examples=[
+            {"summary": "Python engineer", "tagline": "Python · FastAPI", "preferred_job_titles": ["Backend Engineer"]}
+        ],
     )
     output_language: str = Field(description="Language used for the profile.", examples=["English"])
     label: str | None = Field(description="Optional profile display label.", examples=["Engineering profile"])
@@ -119,5 +125,11 @@ class UserProfileDetailResponse(UserProfileSummaryResponse):
     )
 
     data: dict[str, Any] = Field(
-        description="Structured profile information.", examples=[{"summary": "Python engineer"}]
+        description=(
+            "Structured profile information. `tagline` (string, empty when the documents have none) is absent "
+            "from profiles created before it existed; `preferred_job_titles` lists the headline titles first."
+        ),
+        examples=[
+            {"summary": "Python engineer", "tagline": "Python · FastAPI", "preferred_job_titles": ["Backend Engineer"]}
+        ],
     )

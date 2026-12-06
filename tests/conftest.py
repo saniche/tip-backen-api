@@ -78,7 +78,8 @@ def structured_ai_provider(monkeypatch):
     async def fake_call(system, user, schema_model, *, operation, model=None):
         if operation == "profile_builder":
             return schema_model(
-                Name="Test Candidate", Email="", Phone="", Location="", LinkedIn="", Summary="Python engineer",
+                Name="Test Candidate", Email="", Phone="", Location="", LinkedIn="", HeadlineTitles=[], Tagline="",
+                Summary="Python engineer",
                 SoftSkills=[], CoreCompetences=[], Languages=["English"], Certifications=[],
                 WorkExperiences=[], Education=[],
                 TotalYearsOfExperience=0, PreferredJobTitles=[], PreferredLocations=[],

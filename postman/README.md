@@ -87,6 +87,10 @@ The profile folder creates a temporary second profile, updates the original by I
 default is unchanged and that another user cannot edit it, then deletes the temporary profile so
 subsequent folders use the original.
 
+The current profile must expose `tagline` (a string, empty when the CV has none) and
+`preferred_job_titles`. The update sets `tagline` from the `profile_tagline` environment variable, then
+a PATCH clears it and checks that the other fields are unchanged.
+
 Profile session, job normalization, matching, and CV tailoring status requests poll immediately, then
 wait five seconds between up to 30 retries. This allows up to 2 minutes 30 seconds of waiting, plus
 HTTP request time. If processing fails or is still in progress after the final retry, the collection

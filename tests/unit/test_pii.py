@@ -31,8 +31,9 @@ async def test_structured_profile_masks_known_values_and_restores_exact_spelling
         "job": {"title": "Engineer"},
     }
     masked, tokenizer = await pii.tokenize_input(json.dumps(original), "job_matching")
+    visible = pii._TOKEN.sub("", masked)  # placeholder IDs are random hex and may contain digits like 613
     for secret in ("Ada", "Lovelace", "Ada@example.test", "613", "linkedin.com"):
-        assert secret not in masked
+        assert secret not in visible
     data = json.loads(masked)
     assert data["profile"]["Summary"].endswith(" in Ottawa. Call " + data["profile"]["Summary"].split("Call ")[1])
     assert "Acme" in data["profile"]["Summary"]
@@ -183,3 +184,28 @@ async def test_unresolved_tokens_in_output_keys_fail():
             await llm.call_openai_structured("system", '{"profile": {}}', MappingOutput, operation="job_matching")
     finally:
         llm.set_llm_provider(None)
+
+
+@pytest.mark.asyncio
+async def test_tagline_is_masked_and_restored_like_other_profile_fields(monkeypatch):
+    monkeypatch.setenv("PII_DETECTOR", "code")
+    captured = {}
+
+    class Provider(llm.StructuredLLMProvider):
+        async def complete(self, system, user, schema_model, *, operation, model=None):
+            captured["input"] = user
+            return schema_model(value=json.loads(user)["profile"]["Tagline"])
+
+    llm.set_llm_provider(Provider())
+    try:
+        output = await llm.call_openai_structured(
+            "system",
+            json.dumps({"profile": {"Name": "Ada Lovelace", "Tagline": "Ada Lovelace · C# · Azure"}}),
+            Output,
+            operation="cv_tailoring",
+        )
+    finally:
+        llm.set_llm_provider(None)
+    assert "Lovelace" not in captured["input"]
+    assert "C# · Azure" in captured["input"] or "C# \\u00b7 Azure" in captured["input"]
+    assert output.value == "Ada Lovelace · C# · Azure"
