@@ -37,7 +37,7 @@ logger = logging.getLogger("tip-api")
 
 async def _run_cv_tailoring(
     proc_job_id: str, user_id: str, matching_ids: list[str], mode: str, output_language: str, request_id: str,
-    *, db: Session | None = None, retry_transient: bool = False,
+    *, cv_style: str = "detailed", db: Session | None = None, retry_transient: bool = False,
 ) -> None:
     db = db if db is not None else SessionLocal()
     proc_job = None
@@ -65,16 +65,21 @@ async def _run_cv_tailoring(
                 job = db.get(Job, matching.job_id)
                 if job is None:
                     raise ValueError("Matching context not found")
-                job_data = merge_jobs([job]).data
-                score = matching.score
+                merged = merge_jobs([job])
             else:
                 group_jobs = [db.get(Job, item.job_id) for item in matchings]
                 if any(job is None for job in group_jobs):
                     raise ValueError("Matching context not found")
-                job_data = merge_jobs(group_jobs).data
-                scores = [item.score for item in matchings]
-                score = round(sum(scores) / len(scores)) if all(v is not None for v in scores) else None
-            tailored = await build_tailored_cv(profile, job_data, match_score=score, output_language=output_language)
+                merged = merge_jobs(group_jobs)
+            tailored = await build_tailored_cv(
+                profile,
+                merged.data,
+                output_language=output_language,
+                profile_language=profile_row.output_language,
+                cv_style=cv_style,
+                posting_titles=merged.titles,
+                posting_count=merged.posting_count,
+            )
             generated.append((matching, tailored))
         filenames = prepare_filenames(
             db, proc_job_id, [suggest_filename(tailored, profile) for _, tailored in generated]
@@ -151,7 +156,12 @@ async def tailor_cv(
     queue = await background_queue.connect_queue()
     proc_job = ProcessingJob(user_id=current_user.id, job_type=ProcessingJobType.CV_TAILOR)
     cv_request = CVRequest(
-        user_id=current_user.id, matching_ids=payload.matching_ids, mode=payload.mode, status="processing"
+        user_id=current_user.id,
+        matching_ids=payload.matching_ids,
+        mode=payload.mode,
+        status="processing",
+        output_language=payload.output_language,
+        cv_style=payload.cv_style.value,
     )
     db.add(cv_request)
     try:
@@ -161,6 +171,7 @@ async def tailor_cv(
             "matching_ids": payload.matching_ids,
             "mode": payload.mode,
             "output_language": payload.output_language,
+            "cv_style": payload.cv_style.value,
             "request_id": cv_request.id,
         })
         response = ProcessingJobResponse(id=proc_job.id, status=proc_job.status, result_id=proc_job.result_id)

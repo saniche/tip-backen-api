@@ -4857,6 +4857,50 @@
           "response": []
         },
         {
+          "name": "Tailor CV - invalid cv_style failure",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('rejects an unknown CV style', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{ \"matching_ids\": [\"{{matching_id}}\"], \"mode\": \"per_job\", \"cv_style\": \"fancy\" }"
+            },
+            "url": {
+              "raw": "{{api_url}}/cv/tailor",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "cv",
+                "tailor"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Get CV tailoring processing job - success",
           "event": [
             {

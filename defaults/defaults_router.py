@@ -55,13 +55,13 @@ async def _text_from_upload(file: UploadFile) -> str:
     return text
 
 
-def _register(path: str, kind: str, label: str) -> None:
+def _register(path: str, kind: str, label: str, note: str = "") -> None:
     @router.get(
         path,
         response_model=DefaultDocumentResponse,
         status_code=200,
         summary=f"Get default {label}",
-        description=f"Returns the authenticated user's saved default {label}.",
+        description=f"Returns the authenticated user's saved default {label}.{note}",
         tags=["Documents"],
         responses=error_responses(401, 404, 500),
         name=f"get_default_{kind}",
@@ -77,7 +77,7 @@ def _register(path: str, kind: str, label: str) -> None:
         response_model=DefaultDocumentResponse,
         status_code=200,
         summary=f"Save default {label}",
-        description=f"Creates or replaces the authenticated user's default {label}.",
+        description=f"Creates or replaces the authenticated user's default {label}.{note}",
         tags=["Documents"],
         responses=error_responses(401, 422, 500),
         name=f"put_default_{kind}",
@@ -93,7 +93,7 @@ def _register(path: str, kind: str, label: str) -> None:
         status_code=200,
         summary=f"Upload default {label}",
         description=(
-            f"Extracts text from a supported DOCX, Markdown, or TXT upload and saves it as the default {label}."
+            f"Extracts text from a supported DOCX, Markdown, or TXT upload and saves it as the default {label}.{note}"
         ),
         tags=["Documents"],
         responses=error_responses(401, 422, 500, 503),
@@ -111,7 +111,7 @@ def _register(path: str, kind: str, label: str) -> None:
         path,
         status_code=204,
         summary=f"Delete default {label}",
-        description=f"Deletes the authenticated user's saved default {label}.",
+        description=f"Deletes the authenticated user's saved default {label}.{note}",
         tags=["Documents"],
         responses=error_responses(401, 404, 500),
         name=f"delete_default_{kind}",
@@ -121,5 +121,11 @@ def _register(path: str, kind: str, label: str) -> None:
             raise HTTPException(404, f"Default {label} not found")
 
 
-_register("/defaults/cv", KIND_CV, "CV")
+_register(
+    "/defaults/cv",
+    KIND_CV,
+    "CV",
+    " Deprecated for CV tailoring: the default CV is no longer used as a style reference; "
+    "tailored CVs generated while one is saved carry a deprecation warning.",
+)
 _register("/defaults/cover-letter", KIND_COVER_LETTER, "cover letter")

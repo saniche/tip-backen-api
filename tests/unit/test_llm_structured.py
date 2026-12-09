@@ -173,3 +173,51 @@ async def test_structured_call_logs_only_operation_metadata(monkeypatch, caplog)
     assert f"model={record.model}" in record.getMessage()
     assert "secret-key" not in caplog.text
     assert "candidate sensitive resume" not in caplog.text
+
+@pytest.mark.asyncio
+async def test_structured_call_logs_token_usage_without_content(monkeypatch, caplog):
+    from types import SimpleNamespace
+
+    caplog.set_level(logging.INFO, logger="tip-api")
+    usage = SimpleNamespace(
+        input_tokens=1200,
+        input_tokens_details=SimpleNamespace(cached_tokens=1024),
+        output_tokens=300,
+        output_tokens_details=SimpleNamespace(reasoning_tokens=120),
+    )
+
+    class Response:
+        output_parsed = ExampleOutput(value="valid")
+
+    Response.usage = usage
+
+    class Client:
+        def __init__(self, **kwargs):
+            self.responses = self
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def parse(self, **kwargs):
+            return Response()
+
+    monkeypatch.setenv("OPENAI_API_KEY", "secret-key")
+    monkeypatch.setattr(llm_structured, "AsyncOpenAI", Client)
+
+    await call_openai_structured("system", "candidate sensitive resume", ExampleOutput, operation="job_normalizer")
+
+    record = next(record for record in caplog.records if record.message.startswith("Structured provider completed"))
+    assert (record.input_tokens, record.cached_tokens, record.output_tokens, record.reasoning_tokens) == (
+        1200, 1024, 300, 120
+    )
+    assert "input_tokens=1200" in record.getMessage() and "reasoning_tokens=120" in record.getMessage()
+    assert "candidate sensitive resume" not in caplog.text and "valid" not in record.getMessage()
+
+
+def test_token_usage_tolerates_missing_usage():
+    assert llm_structured.token_usage(None) == {
+        "input_tokens": None, "cached_tokens": None, "output_tokens": None, "reasoning_tokens": None
+    }

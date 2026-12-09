@@ -137,6 +137,30 @@ def test_profile_session_link_migration_preserves_existing_sessions(tmp_path):
         assert connection.execute("SELECT status FROM profile_sessions WHERE id = 'old'").fetchone() == ("COMPLETED",)
 
 
+def test_cv_style_migration_defaults_existing_requests_to_detailed(tmp_path):
+    database_path = tmp_path / "cv-style.db"
+    environment = os.environ.copy()
+    environment["DATABASE_URL"] = f"sqlite+pysqlite:///{database_path}"
+
+    def run(*args):
+        result = _run_alembic(environment, *args)
+        assert result.returncode == 0, result.stderr
+
+    def columns():
+        with sqlite3.connect(database_path) as connection:
+            return {row[1] for row in connection.execute("PRAGMA table_info('cv_requests')")}
+
+    run("upgrade", "017_profile_session_profile")
+    with sqlite3.connect(database_path) as connection:
+        connection.execute("INSERT INTO users (id, email) VALUES ('cv-style-user', 'cv-style@example.com')")
+        connection.execute("INSERT INTO cv_requests (id, user_id) VALUES ('old', 'cv-style-user')")
+    run("upgrade", "head")
+    with sqlite3.connect(database_path) as connection:
+        assert connection.execute("SELECT cv_style FROM cv_requests WHERE id = 'old'").fetchone() == ("detailed",)
+    run("downgrade", "017_profile_session_profile")
+    assert "cv_style" not in columns()
+
+
 def test_job_normalization_downgrade_restores_legacy_criteria(tmp_path):
     database_path = tmp_path / "job-downgrade.db"
     environment = os.environ.copy()

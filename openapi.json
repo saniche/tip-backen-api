@@ -3582,7 +3582,7 @@
           "Documents"
         ],
         "summary": "Get default CV",
-        "description": "Returns the authenticated user's saved default CV.",
+        "description": "Returns the authenticated user's saved default CV. Deprecated for CV tailoring: the default CV is no longer used as a style reference; tailored CVs generated while one is saved carry a deprecation warning.",
         "operationId": "documents_get_get_default_cv_api_v1_defaults_cv",
         "responses": {
           "200": {
@@ -3637,7 +3637,7 @@
           "Documents"
         ],
         "summary": "Save default CV",
-        "description": "Creates or replaces the authenticated user's default CV.",
+        "description": "Creates or replaces the authenticated user's default CV. Deprecated for CV tailoring: the default CV is no longer used as a style reference; tailored CVs generated while one is saved carry a deprecation warning.",
         "operationId": "documents_put_put_default_cv_api_v1_defaults_cv",
         "requestBody": {
           "content": {
@@ -3702,7 +3702,7 @@
           "Documents"
         ],
         "summary": "Delete default CV",
-        "description": "Deletes the authenticated user's saved default CV.",
+        "description": "Deletes the authenticated user's saved default CV. Deprecated for CV tailoring: the default CV is no longer used as a style reference; tailored CVs generated while one is saved carry a deprecation warning.",
         "operationId": "documents_delete_delete_default_cv_api_v1_defaults_cv",
         "responses": {
           "204": {
@@ -3752,7 +3752,7 @@
           "Documents"
         ],
         "summary": "Upload default CV",
-        "description": "Extracts text from a supported DOCX, Markdown, or TXT upload and saves it as the default CV.",
+        "description": "Extracts text from a supported DOCX, Markdown, or TXT upload and saves it as the default CV. Deprecated for CV tailoring: the default CV is no longer used as a style reference; tailored CVs generated while one is saved carry a deprecation warning.",
         "operationId": "documents_post_upload_default_cv_api_v1_defaults_cv_file",
         "requestBody": {
           "content": {
@@ -5495,6 +5495,14 @@
           ]
         }
       },
+      "CvStyle": {
+        "type": "string",
+        "enum": [
+          "detailed",
+          "simple"
+        ],
+        "title": "CvStyle"
+      },
       "CvTailoringRequest": {
         "properties": {
           "matching_ids": {
@@ -5527,6 +5535,14 @@
               "English"
             ]
           },
+          "cv_style": {
+            "$ref": "#/components/schemas/CvStyle",
+            "description": "CV writing style: detailed (action plus scope or result) or simple (short one-line tasks).",
+            "default": "detailed",
+            "examples": [
+              "detailed"
+            ]
+          },
           "matching_id": {
             "anyOf": [
               {
@@ -5546,6 +5562,7 @@
         "type": "object",
         "title": "CvTailoringRequest",
         "example": {
+          "cv_style": "detailed",
           "matching_ids": [
             "matching-123"
           ],
@@ -8091,7 +8108,7 @@
             "title": "Filename",
             "description": "Download filename, when the document is available.",
             "examples": [
-              "software-engineer-cv.md"
+              "JaneDoe_AcmeCorp_SoftwareEngineer_cv.md"
             ]
           },
           "download_url": {
@@ -8270,6 +8287,13 @@
               "English"
             ]
           },
+          "cv_style": {
+            "$ref": "#/components/schemas/CvStyle",
+            "description": "CV writing style.",
+            "examples": [
+              "detailed"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8302,6 +8326,7 @@
           "cv_mode",
           "cover_letter",
           "output_language",
+          "cv_style",
           "created_at",
           "documents"
         ],
@@ -8312,6 +8337,7 @@
           },
           "created_at": "2026-10-23T12:00:00Z",
           "cv_mode": "per_job",
+          "cv_style": "detailed",
           "documents": [],
           "id": "request-123",
           "job_ids": [
@@ -8380,6 +8406,14 @@
             "examples": [
               "English"
             ]
+          },
+          "cv_style": {
+            "$ref": "#/components/schemas/CvStyle",
+            "description": "CV writing style: detailed (action plus scope or result) or simple (short one-line tasks).",
+            "default": "detailed",
+            "examples": [
+              "detailed"
+            ]
           }
         },
         "additionalProperties": false,
@@ -8394,6 +8428,7 @@
             "mode": "per_job"
           },
           "cv_mode": "per_job",
+          "cv_style": "detailed",
           "job_ids": [
             "job-123"
           ],
@@ -8495,6 +8530,13 @@
               "English"
             ]
           },
+          "cv_style": {
+            "$ref": "#/components/schemas/CvStyle",
+            "description": "CV writing style.",
+            "examples": [
+              "detailed"
+            ]
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -8516,6 +8558,7 @@
           "cv_mode",
           "cover_letter",
           "output_language",
+          "cv_style",
           "created_at"
         ],
         "title": "TailoringRequestSummaryResponse",
@@ -8525,6 +8568,7 @@
           },
           "created_at": "2026-10-23T12:00:00Z",
           "cv_mode": "per_job",
+          "cv_style": "detailed",
           "id": "request-123",
           "job_ids": [
             "job-123"

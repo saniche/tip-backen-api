@@ -58,6 +58,22 @@ def end_privacy_warnings(token) -> None:
     _PRIVACY_WARNINGS.reset(token)
 
 
+def token_usage(usage) -> dict[str, int | None]:
+    """Token counts only (never content), read defensively from a Responses API usage object."""
+
+    def count(value) -> int | None:
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+    input_details = getattr(usage, "input_tokens_details", None)
+    output_details = getattr(usage, "output_tokens_details", None)
+    return {
+        "input_tokens": count(getattr(usage, "input_tokens", None)),
+        "cached_tokens": count(getattr(input_details, "cached_tokens", None)),
+        "output_tokens": count(getattr(usage, "output_tokens", None)),
+        "reasoning_tokens": count(getattr(output_details, "reasoning_tokens", None)),
+    }
+
+
 class StructuredProviderError(Exception):
     """Safe failure raised when structured model processing cannot complete."""
 
@@ -117,16 +133,19 @@ class OpenAIProvider(StructuredLLMProvider):
             if response.output_parsed is None:
                 raise StructuredProviderError("External processing did not return a usable result.")
             result = response.output_parsed
+            duration_ms = int((time.perf_counter() - started_at) * 1000)
+            usage = token_usage(getattr(response, "usage", None))
             logger.info(
-                "Structured provider completed (operation=%s, model=%s, duration_ms=%s)",
+                "Structured provider completed (operation=%s, model=%s, duration_ms=%s, input_tokens=%s, "
+                "cached_tokens=%s, output_tokens=%s, reasoning_tokens=%s)",
                 operation,
                 selected_model,
-                int((time.perf_counter() - started_at) * 1000),
-                extra={
-                    "operation": operation,
-                    "model": selected_model,
-                    "duration_ms": int((time.perf_counter() - started_at) * 1000),
-                },
+                duration_ms,
+                usage["input_tokens"],
+                usage["cached_tokens"],
+                usage["output_tokens"],
+                usage["reasoning_tokens"],
+                extra={"operation": operation, "model": selected_model, "duration_ms": duration_ms, **usage},
             )
             return result
         except StructuredProviderError as exc:

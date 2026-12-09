@@ -63,7 +63,9 @@ def test_per_job_cv_and_general_cover_letter(client):
     assert len(letters) == 1 and letters[0]["scope"] == "general" and letters[0]["job_id"] is None
     assert letters[0]["job_ids"] == jobs
     assert all(d["status"] == "completed" and d["download_url"] for d in detail["documents"])
-    letter_text = client.get(f"{API}/tailoring/documents/{letters[0]['id']}/download", headers=headers).text
+    assert all(d["filename"].endswith("PythonEngineer_cv.md") for d in cvs)
+    assert letters[0]["filename"].endswith("PythonEngineer_letter.md")
+    letter_text =client.get(f"{API}/tailoring/documents/{letters[0]['id']}/download", headers=headers).text
     assert "Dear Hiring Manager," in letter_text and "Hiring Team" in letter_text
     cv_text = client.get(f"{API}/tailoring/documents/{cvs[0]['id']}/download", headers=headers).text
     assert "## Python Engineer" in cv_text
@@ -101,21 +103,26 @@ def test_selected_profile_is_used_and_latest_is_the_default(client):
     assert {d["id"] for d in default["documents"]} and all(d["status"] == "completed" for d in selected["documents"])
 
 
-def test_default_documents_are_only_a_style_reference_and_are_optional(client, monkeypatch):
+def _cv_output(schema_model, **changes):
+    values = {
+        "headline_titles": ["Python Engineer"],
+        "tagline": None,
+        "keywords": ["Python"],
+        "summary": "Python Engineer",
+        "skill_lines": [],
+        "core_competencies": [],
+        "roles": [{"index": 0, "title": "Engineer", "summary": None, "bullets": []}],
+    }
+    return schema_model(**{**values, **changes})
+
+
+def test_default_cv_is_ignored_with_a_deprecation_warning_and_letter_style_is_kept(client, monkeypatch):
     headers, _, jobs = _setup(client, "style@example.com", job_count=1)
     seen = {}
 
     async def cv_provider(system, user, schema_model, **kwargs):
         seen["cv"] = user
-        return schema_model(
-            target_role="Python Engineer",
-            summary="Python Engineer",
-            experience=[{"profile_index": 0, "title": "Engineer", "company": None, "start_date": None,
-                         "end_date": None, "descriptions": []}],
-            education=[],
-            certifications=[],
-            skills=["Python"],
-        )
+        return _cv_output(schema_model)
 
     async def letter_provider(system, user, schema_model, **kwargs):
         seen["letter"] = user
@@ -133,10 +140,14 @@ def test_default_documents_are_only_a_style_reference_and_are_optional(client, m
     client.put(f"{API}/defaults/cover-letter", headers=headers, json={"content": "My usual letter voice"})
     detail = _detail(client, headers, _tailor(client, headers, **both))
 
-    assert json.loads(seen["cv"])["style_reference"] == "My usual CV voice"
+    assert "style_reference" not in seen["cv"] and "My usual CV voice" not in seen["cv"]
     assert json.loads(seen["letter"])["style_reference"] == "My usual letter voice"
     assert "Python engineer" in seen["cv"] and "Python engineer" in seen["letter"]
     assert detail["status"] == "completed"
+    cv_document = next(d for d in detail["documents"] if d["kind"] == "cv")
+    letter_document = next(d for d in detail["documents"] if d["kind"] == "cover_letter")
+    assert cv_document["warning"] == tailoring_service.CV_STYLE_REFERENCE_DEPRECATION
+    assert letter_document["warning"] != tailoring_service.CV_STYLE_REFERENCE_DEPRECATION
 
 
 def test_invalid_requests_are_rejected(client):
@@ -232,7 +243,7 @@ def test_cover_letter_provider_failure_logs_safe_details_and_returns_generic_err
     assert "External processing failed." in record.getMessage()
 
 
-def test_cv_experience_dates_are_reconciled_and_document_is_private(client, monkeypatch):
+def test_cv_experience_dates_are_copied_from_the_profile_and_document_is_private(client, monkeypatch):
     headers, _, jobs = _setup(client, "experience-owner@example.com", job_count=1)
     profile_id = client.get(f"{API}/profile", headers=headers).json()["id"]
     client.put(
@@ -254,22 +265,11 @@ def test_cv_experience_dates_are_reconciled_and_document_is_private(client, monk
     )
 
     async def provider(system, user, schema_model, **kwargs):
-        return schema_model(
-            target_role="Python Engineer",
+        return _cv_output(
+            schema_model,
             summary="Nurse",
-            skills=[],
-            education=[],
-            certifications=[],
-            experience=[
-                {
-                    "profile_index": 0,
-                    "title": "Community Care Lead",
-                    "company": "Care Hospital",
-                    "start_date": "2020",
-                    "end_date": "2024",
-                    "descriptions": ["Delivered patient care"],
-                }
-            ],
+            roles=[{"index": 0, "title": "Community Care Lead", "summary": None,
+                    "bullets": ["Delivered patient care"]}],
         )
 
     monkeypatch.setattr(cv_module, "call_openai_structured", provider)
@@ -344,3 +344,46 @@ def test_profile_without_tagline_tailors_and_then_accepts_one(client):
     )
     assert edited.status_code == 200
     assert _detail(client, headers, _tailor(client, headers, job_ids=jobs, cv_mode="general"))["status"] == "completed"
+
+
+def test_cv_style_is_stored_echoed_and_forwarded(client, monkeypatch):
+    headers, _, jobs = _setup(client, "cv-style@example.com", job_count=1)
+    seen = []
+
+    async def cv_provider(system, user, schema_model, **kwargs):
+        seen.append((system, json.loads(user), schema_model))
+        return _cv_output(schema_model)
+
+    monkeypatch.setattr(cv_module, "call_openai_structured", cv_provider)
+
+    default = _detail(client, headers, _tailor(client, headers, job_ids=jobs))
+    assert default["cv_style"] == "detailed" and seen[-1][1]["cv_style"] == "detailed"
+
+    simple = _detail(client, headers, _tailor(client, headers, job_ids=jobs, cv_style="simple"))
+    assert simple["cv_style"] == "simple" and seen[-1][1]["cv_style"] == "simple"
+    assert cv_module.STYLE_INSTRUCTIONS[cv_module.CvStyle.SIMPLE] in seen[-1][0]
+    listed = client.get(f"{API}/tailoring/requests", headers=headers).json()
+    assert {item["cv_style"] for item in listed} == {"detailed", "simple"}
+
+    assert _tailor(client, headers, job_ids=jobs, cv_style="fancy").status_code == 422
+
+
+def test_cv_language_differs_from_profile_language(client, monkeypatch):
+    headers, _, jobs = _setup(client, "cv-language@example.com", job_count=1)
+    seen = []
+
+    async def cv_provider(system, user, schema_model, **kwargs):
+        seen.append(schema_model)
+        values = {"education": [], "languages": []} if "education" in schema_model.model_fields else {}
+        if "section_headings" in schema_model.model_fields:
+            values["section_headings"] = {
+                "skills": "Compétences", "experience": "Expérience", "education": "Formation",
+                "certifications": "Certifications", "languages": "Langues",
+            }
+        return _cv_output(schema_model, skill_lines=[["Python"]], **values)
+
+    monkeypatch.setattr(cv_module, "call_openai_structured", cv_provider)
+    detail = _detail(client, headers, _tailor(client, headers, job_ids=jobs, output_language="French"))
+    assert seen[-1] is cv_module.CvTranslatedLocalizedOutput
+    text = client.get(f"{API}/tailoring/documents/{detail['documents'][0]['id']}/download", headers=headers).text
+    assert "## Compétences" in text and "## Expérience" in text and "## Skills" not in text

@@ -3,6 +3,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.schemas.common.enums import (
+    CvStyle,
     LegacyCvMode,
     TailoredDocumentKind,
     TailoredDocumentStatus,
@@ -25,7 +26,7 @@ class TailoredDocumentResponse(BaseModel):
     error: str | None = Field(description="Safe failure message, if generation failed.", examples=[None])
     warning: str | None = Field(description="Non-fatal generation warning, if any.", examples=[None])
     filename: str | None = Field(
-        description="Download filename, when the document is available.", examples=["software-engineer-cv.md"]
+        description="Download filename, when the document is available.", examples=["JaneDoe_AcmeCorp_SoftwareEngineer_cv.md"]
     )
     download_url: str | None = Field(
         description="Short-lived, read-only download URL when available.",
@@ -107,6 +108,7 @@ class TailoringRequestSummaryResponse(BaseModel):
                 "cv_mode": "per_job",
                 "cover_letter": {"enabled": False, "mode": None},
                 "output_language": "English",
+                "cv_style": "detailed",
                 "created_at": "2026-10-23T12:00:00Z",
             }
         },
@@ -122,6 +124,7 @@ class TailoringRequestSummaryResponse(BaseModel):
         description="Cover-letter request settings.", examples=[{"enabled": False, "mode": None}]
     )
     output_language: str = Field(description="Language selected for generated documents.", examples=["English"])
+    cv_style: CvStyle = Field(description="CV writing style.", examples=["detailed"])
     created_at: datetime = Field(description="Request creation time.", examples=["2026-10-23T12:00:00Z"])
 
 
@@ -138,6 +141,7 @@ class TailoringRequestDetailResponse(TailoringRequestSummaryResponse):
                 "cv_mode": "per_job",
                 "cover_letter": {"enabled": False, "mode": None},
                 "output_language": "English",
+                "cv_style": "detailed",
                 "created_at": "2026-10-23T12:00:00Z",
                 "documents": [],
             }
