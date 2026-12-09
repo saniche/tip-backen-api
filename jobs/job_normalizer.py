@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 import shared.queue as background_queue
 from api.openapi import error_responses
-from api.schemas.requests.jobs import JobNormalizeRequest
+from api.schemas.requests.jobs import JobHeaderUpdate, JobNormalizeRequest
 from api.schemas.responses.jobs import (
     InterestItem,
     InterestJobHeader,
@@ -320,10 +320,53 @@ def list_my_interests(
 )
 def get_job(job_id: str, current_user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     job = db.get(Job, job_id)
-    interested = db.query(JobInterest).filter_by(user_id=current_user.id, job_id=job_id).first() is not None
-    is_tracked = db.query(ApplicationJournal).filter_by(user_id=current_user.id, job_id=job_id).first() is not None
     if not job:
         raise HTTPException(404, "Job not found")
+    return _job_detail(db, job, current_user)
+
+
+@router.patch(
+    "/{job_id}",
+    response_model=JobDetailResponse,
+    status_code=200,
+    summary="Update a job header",
+    description=(
+        "Partially updates the header (title, employer, location, salary, posting date, source) of a completed "
+        "normalized job when the authenticated user is its submitter or an administrator."
+    ),
+    tags=["Jobs"],
+    responses=error_responses(401, 403, 404, 409, 422, 500),
+)
+def update_job_header(
+    job_id: str,
+    payload: JobHeaderUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    job = db.get(Job, job_id)
+    if not job:
+        raise HTTPException(404, "Job not found")
+    if not _has_write_access(job, current_user):
+        raise HTTPException(403, "Forbidden")
+    if job.status != "completed":
+        raise HTTPException(409, "Job normalization is not completed")
+    for field, value in payload.model_dump(exclude_unset=True).items():
+        if field == "posting_date" and value is not None:
+            value = value.isoformat()
+        setattr(job, field, value)
+    db.commit()
+    db.refresh(job)
+    return _job_detail(db, job, current_user)
+
+
+def _has_write_access(job: Job, user: User) -> bool:
+    return job.submitter_id == user.id or user.role == "admin"
+
+
+def _job_detail(db: Session, job: Job, current_user: User) -> dict:
+    job_id = job.id
+    interested = db.query(JobInterest).filter_by(user_id=current_user.id, job_id=job_id).first() is not None
+    is_tracked = db.query(ApplicationJournal).filter_by(user_id=current_user.id, job_id=job_id).first() is not None
     return {
         "id": job.id,
         "url": job.url,
@@ -349,7 +392,7 @@ def get_job(job_id: str, current_user: User = Depends(get_current_user), db: Ses
         "status": job.status,
         "submitter_id": job.submitter_id,
         "created_at": job.created_at,
-        "has_write_access": job.submitter_id == current_user.id or current_user.role == "admin",
+        "has_write_access": _has_write_access(job, current_user),
         "is_interested": interested,
         "is_tracked": is_tracked,
     }
@@ -405,7 +448,7 @@ def delete_job(job_id: str, current_user: User = Depends(get_current_user), db: 
     job = db.get(Job, job_id)
     if not job:
         raise HTTPException(404, "Job not found")
-    if job.submitter_id != current_user.id and current_user.role != "admin":
+    if not _has_write_access(job, current_user):
         raise HTTPException(403, "Forbidden")
     db.execute(delete(JobInterest).where(JobInterest.job_id == job_id))
     db.delete(job)

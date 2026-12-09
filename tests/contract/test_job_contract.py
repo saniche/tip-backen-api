@@ -1,5 +1,5 @@
-from shared.models import JobInterest
-from tests.keycloak_stub import issue_token
+from shared.models import Job, JobInterest
+from tests.keycloak_stub import auth_headers, issue_token
 
 
 def test_job_deduplication_filters_and_interest(client):
@@ -66,3 +66,78 @@ def test_deleting_a_job_removes_interests_held_in_it(client, database_session):
     assert deleted.status_code == 204
     assert database_session.query(JobInterest).count() == 0
     assert client.get("/api/v1/jobs/interests", headers=follower_headers).json()["total"] == 0
+
+
+def _owned_job(database_session, user_id, *, status="completed", url="https://jobs.test/header"):
+    job = Job(
+        url=url,
+        title="Engineer",
+        company="Acme",
+        location="Remote",
+        source="CompanyWebsite",
+        posting_date="2026-10-01",
+        status=status,
+        submitter_id=user_id,
+    )
+    database_session.add(job)
+    database_session.commit()
+    return job.id
+
+
+def test_submitter_updates_job_header(client, database_session):
+    owner = issue_token(client, "header-owner@example.com")
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    job_id = _owned_job(database_session, owner["user_id"])
+
+    response = client.patch(
+        f"/api/v1/jobs/{job_id}",
+        headers=headers,
+        json={"title": "  Senior Engineer ", "company": None, "salary": "$120,000 CAD", "postingDate": "2026-11-15"},
+    )
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["salary"] == "$120,000 CAD"
+    assert body["title"] == "Senior Engineer"
+    assert body["company"] is None
+    assert body["posting_date"] == "2026-11-15"
+    assert body["location"] == "Remote"
+    assert body["source"] == "CompanyWebsite"
+    assert body["has_write_access"] is True
+    assert client.get(f"/api/v1/jobs/{job_id}", headers=headers).json()["title"] == "Senior Engineer"
+    listed = client.get("/api/v1/jobs/normalized", headers=headers).json()["items"]
+    assert [(item["title"], item["postingDate"]) for item in listed] == [("Senior Engineer", "2026-11-15")]
+
+
+def test_job_header_update_authorization_and_state(client, database_session):
+    owner = issue_token(client, "header-owner2@example.com")
+    job_id = _owned_job(database_session, owner["user_id"])
+    pending_id = _owned_job(database_session, owner["user_id"], status="processing", url="https://jobs.test/pending")
+    other = auth_headers(client, "header-other@example.com")
+    admin = auth_headers(client, "header-admin@example.com", roles=["user", "admin"])
+    owner_headers = {"Authorization": f"Bearer {owner['access_token']}"}
+
+    assert client.patch(f"/api/v1/jobs/{job_id}", headers=other, json={"title": "X"}).status_code == 403
+    assert client.patch(f"/api/v1/jobs/{job_id}", headers=admin, json={"location": "Montreal"}).status_code == 200
+    assert client.patch("/api/v1/jobs/missing", headers=owner_headers, json={"title": "X"}).status_code == 404
+    assert client.patch(f"/api/v1/jobs/{pending_id}", headers=owner_headers, json={"title": "X"}).status_code == 409
+
+
+def test_job_header_update_validation(client, database_session):
+    owner = issue_token(client, "header-owner3@example.com")
+    headers = {"Authorization": f"Bearer {owner['access_token']}"}
+    job_id = _owned_job(database_session, owner["user_id"])
+
+    for payload in (
+        {},
+        {"url": "https://elsewhere.test"},
+        {"summary": "changed"},
+        {"title": ""},
+        {"title": "   "},
+        {"title": None},
+        {"postingDate": "not-a-date"},
+    ):
+        response = client.patch(f"/api/v1/jobs/{job_id}", headers=headers, json=payload)
+        assert response.status_code == 422, payload
+        assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert client.get(f"/api/v1/jobs/{job_id}", headers=headers).json()["title"] == "Engineer"

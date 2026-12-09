@@ -1385,6 +1385,48 @@
           "response": []
         },
         {
+          "name": "Update job header - success",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('updates only the supplied header fields', () => {\n  pm.response.to.have.status(200);\n  const body = pm.response.json();\n  pm.expect(body.id).to.eql(pm.collectionVariables.get('job_id'));\n  pm.expect(body.source).to.eql('Postman');\n  pm.expect(body.posting_date).to.eql('2026-10-01');\n  pm.expect(body.has_write_access).to.eql(true);\n});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{access_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source\": \"Postman\",\n  \"postingDate\": \"2026-10-01\"\n}"
+            },
+            "url": {
+              "raw": "{{api_url}}/jobs/{{job_id}}",
+              "host": [
+                "{{api_url}}"
+              ],
+              "path": [
+                "jobs",
+                "{{job_id}}"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
           "name": "Normalize job - search results page rejected",
           "event": [
             {

@@ -1557,6 +1557,112 @@
           }
         }
       },
+      "patch": {
+        "tags": [
+          "Jobs"
+        ],
+        "summary": "Update a job header",
+        "description": "Partially updates the header (title, employer, location, salary, posting date, source) of a completed normalized job when the authenticated user is its submitter or an administrator.",
+        "operationId": "jobs_patch_update_job_header_api_v1_jobs_by_job_id",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Job Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobHeaderUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobDetailResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication is required or the bearer token is invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The authenticated user is not permitted to perform this operation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The requested resource was not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The request conflicts with the current resource state.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body, query parameters, or uploaded file are invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "The service could not complete the request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Jobs"
@@ -6629,6 +6735,106 @@
           ],
           "url": "https://jobs.example.com/123",
           "work_mode": "remote"
+        }
+      },
+      "JobHeaderUpdate": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Title",
+            "description": "Corrected job title.",
+            "examples": [
+              "Senior Software Engineer"
+            ]
+          },
+          "company": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company",
+            "description": "Corrected employer name, or null to clear.",
+            "examples": [
+              "Example Co"
+            ]
+          },
+          "location": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Location",
+            "description": "Corrected job location, or null to clear.",
+            "examples": [
+              "Remote"
+            ]
+          },
+          "salary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Salary",
+            "description": "Corrected pay as written, or null to clear.",
+            "examples": [
+              "$100,000 CAD"
+            ]
+          },
+          "postingDate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postingdate",
+            "description": "Corrected source posting date, or null to clear.",
+            "examples": [
+              "2026-10-01"
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source",
+            "description": "Corrected source board or employer, or null to clear.",
+            "examples": [
+              "CompanyWebsite"
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "JobHeaderUpdate",
+        "example": {
+          "company": "Example Co",
+          "location": "Remote",
+          "postingDate": "2026-10-01",
+          "salary": "$100,000 CAD",
+          "source": "CompanyWebsite",
+          "title": "Senior Software Engineer"
         }
       },
       "JobInterestResponse": {
