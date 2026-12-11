@@ -372,6 +372,109 @@ def test_application_journal_migration_preserves_existing_data_and_reverses():
             pass
 
 
+@pytest.mark.parametrize("backend", ["sqlite", "postgres"])
+def test_application_status_constraint_repair(tmp_path, backend):
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.exc import IntegrityError
+
+    environment = os.environ.copy()
+    admin = None
+    schema = None
+    if backend == "postgres":
+        postgres_url = os.getenv("TEST_POSTGRES_URL")
+        if not postgres_url:
+            pytest.skip("Set TEST_POSTGRES_URL to a disposable database")
+        schema = f"test_migrations_{uuid.uuid4().hex}"
+        admin = create_engine(postgres_url)
+        with admin.begin() as connection:
+            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        separator = "&" if "?" in postgres_url else "?"
+        environment["DATABASE_URL"] = f"{postgres_url}{separator}options=-csearch_path%3D{schema}"
+    else:
+        environment["DATABASE_URL"] = f"sqlite+pysqlite:///{tmp_path / 'statuses.db'}"
+
+    try:
+        result = _run_alembic(environment, "upgrade", "018_cv_style")
+        assert result.returncode == 0, result.stderr
+        engine = create_engine(environment["DATABASE_URL"])
+        try:
+            with engine.begin() as connection:
+                for table in ("application_journals", "application_status_history"):
+                    if backend == "sqlite":
+                        ddl = connection.execute(
+                            text("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = :name"),
+                            {"name": table},
+                        ).scalar_one()
+                        old_ddl = ddl.replace(", 'Rejected', 'Offered', 'Accepted'", "")
+                        assert old_ddl != ddl
+                        connection.exec_driver_sql("PRAGMA writable_schema = ON")
+                        connection.execute(
+                            text("UPDATE sqlite_master SET sql = :sql WHERE type = 'table' AND name = :name"),
+                            {"sql": old_ddl, "name": table},
+                        )
+                        connection.exec_driver_sql("PRAGMA writable_schema = OFF")
+                    else:
+                        connection.execute(text(f"ALTER TABLE {table} DROP CONSTRAINT applicationstatus"))
+                        connection.execute(text(
+                            f"ALTER TABLE {table} ADD CONSTRAINT applicationstatus CHECK "
+                            "(status IN ('NotStarted', 'Registered', 'Applied', 'Contacted', "
+                            "'Screening', 'Interview', 'OnHold', 'Closed'))"
+                        ))
+            engine.dispose()
+            with engine.begin() as connection:
+                connection.execute(text("INSERT INTO users (id, email) VALUES ('user', 'status@example.com')"))
+                connection.execute(text("INSERT INTO jobs (id, title) VALUES ('job', 'Job')"))
+                connection.execute(text(
+                    "INSERT INTO application_journals (id, user_id, job_id) VALUES ('app', 'user', 'job')"
+                ))
+                connection.execute(text(
+                    "INSERT INTO application_status_history (id, application_id, status) "
+                    "VALUES ('history', 'app', 'NotStarted')"
+                ))
+            with pytest.raises(IntegrityError), engine.begin() as connection:
+                connection.execute(text("UPDATE application_journals SET status = 'Rejected' WHERE id = 'app'"))
+        finally:
+            engine.dispose()
+
+        result = _run_alembic(environment, "upgrade", "head")
+        assert result.returncode == 0, result.stderr
+        engine = create_engine(environment["DATABASE_URL"])
+        try:
+            with engine.begin() as connection:
+                for status in ("NotStarted", "Registered", "Applied", "Contacted", "Screening", "Interview",
+                               "OnHold", "Closed", "Rejected", "Offered", "Accepted"):
+                    for table, row_id in (("application_journals", "app"), ("application_status_history", "history")):
+                        connection.execute(
+                            text(f"UPDATE {table} SET status = :status WHERE id = :id"),
+                            {"status": status, "id": row_id},
+                        )
+                assert connection.execute(
+                    text("SELECT application_id FROM application_status_history WHERE id = 'history'")
+                ).scalar_one() == "app"
+            for table, row_id in (("application_journals", "app"), ("application_status_history", "history")):
+                with pytest.raises(IntegrityError), engine.begin() as connection:
+                    connection.execute(
+                        text(f"UPDATE {table} SET status = 'Invalid' WHERE id = :id"), {"id": row_id}
+                    )
+        finally:
+            engine.dispose()
+        result = _run_alembic(environment, "downgrade", "018_cv_style")
+        assert result.returncode == 0, result.stderr
+        engine = create_engine(environment["DATABASE_URL"])
+        try:
+            with engine.begin() as connection:
+                for table in ("application_journals", "application_status_history"):
+                    assert connection.execute(text(f"SELECT status FROM {table}")).scalar_one() == "Accepted"
+                    connection.execute(text(f"UPDATE {table} SET status = 'Rejected'"))
+        finally:
+            engine.dispose()
+    finally:
+        if admin is not None:
+            with admin.begin() as connection:
+                connection.execute(text(f'DROP SCHEMA "{schema}" CASCADE'))
+            admin.dispose()
+
+
 def test_matching_score_nullable_migration_preserves_legacy_scores_and_guards_downgrade():
     database_path = Path(tempfile.mktemp(suffix=".db"))
     environment = os.environ.copy()

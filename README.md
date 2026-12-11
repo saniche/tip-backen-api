@@ -76,6 +76,9 @@ DATABASE_URL=postgresql+psycopg://postgres:password@localhost:5432/jobprocess-db
 Special characters in PostgreSQL usernames or passwords must be URL-encoded. For example, `@`
 becomes `%40`.
 
+Existing databases must run `alembic upgrade head` after updating the application. This also repairs
+older application status constraints that reject valid statuses such as `Rejected`.
+
 ### Environment variables
 
 Copy `.env.example` to `.env`. The application loads `.env` automatically:
