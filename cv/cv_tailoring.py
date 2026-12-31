@@ -560,6 +560,22 @@ async def build_tailored_cv(
             break
         logger.warning("Tailored CV attempt %s returned no valid experience entry", attempt + 1)
     assert output is not None
+    if translate:
+        for section, source_field, fields in (
+            ("education", "Education", ("degree", "field_of_study")),
+            ("languages", "Languages", ("text",)),
+        ):
+            entries = _valid_entries(
+                getattr(output, section), len(getattr(profile, source_field, []) or []), section
+            )
+            for source in context["profile"].get(section, []):
+                entry = entries.get(source["index"])
+                if entry is None or any(
+                    source.get(field) and not _text(getattr(entry, field)) for field in fields
+                ):
+                    raise ValueError(
+                        f"Missing tailored CV {section} translation at profile index {source['index']}"
+                    )
 
     tagline = None
     if _text(getattr(profile, "Tagline", "")):
