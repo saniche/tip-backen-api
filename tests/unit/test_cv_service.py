@@ -338,7 +338,7 @@ async def test_french_output_localizes_headings(monkeypatch):
     assert "## Skills" not in rendered
 
     calls = provider(monkeypatch, [lambda schema: output(schema)])
-    await module.build_tailored_cv(make_profile(), JOB, "French", "English")
+    await module.build_tailored_cv(make_profile(Education=[], Languages=[]), JOB, "French", "English")
     assert calls[0]["schema"] is CvTranslatedLocalizedOutput
 
 
