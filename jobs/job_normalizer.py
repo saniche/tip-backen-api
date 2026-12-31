@@ -353,6 +353,8 @@ def update_job_header(
     for field, value in payload.model_dump(exclude_unset=True).items():
         if field == "posting_date" and value is not None:
             value = value.isoformat()
+        if field == "salary" and value != job.salary:
+            job.salary_details = None
         setattr(job, field, value)
     db.commit()
     db.refresh(job)
