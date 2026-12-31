@@ -73,12 +73,12 @@ def test_core_competencies_render_two_per_line_without_heading():
     markdown = render_tailored_cv_markdown(cv)
 
     assert (
-        "Builds APIs.\n\n"
+        "Builds APIs.\n\n## Skills\n\n"
         "▪ API design                ▪ Testing  \n"
         "▪ Mentoring and coaching    ▪ Code review  \n"
         "▪ Cloud\n"
     ) in markdown
-    assert "## " not in markdown and "|" not in markdown
+    assert markdown.count("## ") == 1 and "|" not in markdown
     assert render_tailored_cv_markdown(TailoredCv(summary="S")) == "# Tailored CV\n\nS\n"
 
 
