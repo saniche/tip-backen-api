@@ -138,8 +138,12 @@ def render_tailored_cv_markdown(cv, profile=None) -> str:
     summary = (getattr(cv, "summary", "") or "").strip()
     if summary:
         lines.extend(["", summary])
-    lines.extend(_competency_columns(getattr(cv, "core_competencies", [])))
-    lines.extend(_skills_section(headings["skills"], getattr(cv, "skill_lines", [])))
+    skills = _skills_section(headings["skills"], getattr(cv, "skill_lines", []))
+    competencies = _competency_columns(getattr(cv, "core_competencies", []))
+    if competencies and not skills:
+        skills = ["", f"## {headings['skills']}"]
+    lines.extend(skills)
+    lines.extend(competencies)
     lines.extend(_experience_section(headings["experience"], getattr(cv, "experience", [])))
     lines.extend(_section(headings["education"], getattr(cv, "education", [])))
     lines.extend(_section(headings["certifications"], getattr(cv, "certifications", [])))

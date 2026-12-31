@@ -478,8 +478,11 @@ def _education(output: CvOutput, profile) -> list[str]:
     lines = []
     for index, source in enumerate(sources):
         item = translated.get(index)
-        degree = _text(item.degree) if item and _text(item.degree) else source.Degree
-        field_of_study = _text(item.field_of_study) if item and _text(item.field_of_study) else source.Field
+        degree = (_text(item.degree) if item and _text(item.degree) else source.Degree) if _text(source.Degree) else None
+        field_of_study = (
+            (_text(item.field_of_study) if item and _text(item.field_of_study) else source.Field)
+            if _text(source.Field) else None
+        )
         values = (degree, field_of_study, source.Institution, source.Year)
         rendered = ", ".join(text for text in (_text(value) for value in values) if text)
         if rendered:
@@ -560,6 +563,22 @@ async def build_tailored_cv(
             break
         logger.warning("Tailored CV attempt %s returned no valid experience entry", attempt + 1)
     assert output is not None
+    if translate:
+        for section, source_field, fields in (
+            ("education", "Education", ("degree", "field_of_study")),
+            ("languages", "Languages", ("text",)),
+        ):
+            entries = _valid_entries(
+                getattr(output, section), len(getattr(profile, source_field, []) or []), section
+            )
+            for source in context["profile"].get(section, []):
+                entry = entries.get(source["index"])
+                if entry is None or any(
+                    source.get(field) and not _text(getattr(entry, field)) for field in fields
+                ):
+                    raise ValueError(
+                        f"Missing tailored CV {section} translation at profile index {source['index']}"
+                    )
 
     tagline = None
     if _text(getattr(profile, "Tagline", "")):
