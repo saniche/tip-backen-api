@@ -75,7 +75,7 @@ def eager_background_queue(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def structured_ai_provider(monkeypatch):
-    async def fake_call(system, user, schema_model, *, operation, model=None):
+    async def fake_call(system, user, schema_model, *, operation, model=None, identity=None):
         if operation == "profile_builder":
             return schema_model(
                 Name="Test Candidate", Email="", Phone="", Location="", LinkedIn="", HeadlineTitles=[], Tagline="",
@@ -146,16 +146,27 @@ def structured_ai_provider(monkeypatch):
             )
         if operation == "cv_tailoring":
             context = json.loads(user)
-            source = context["profile"].get("WorkExperiences", [])
-            return schema_model(
-                target_role="Python Engineer", summary="Python Engineer",
-                experience=[{
-                    "profile_index": 0, "title": source[0].get("Title") or "Engineer",
-                    "company": source[0].get("Company"), "start_date": source[0].get("StartDate"),
-                    "end_date": source[0].get("EndDate"), "descriptions": [],
-                }] if source else [],
-                education=[], certifications=[], skills=["Python"],
-            )
+            roles = context["profile"].get("roles", [])
+            values = {
+                "headline_titles": ["Python Engineer"],
+                "tagline": context["profile"].get("tagline"),
+                "keywords": ["Python"],
+                "summary": "Python Engineer",
+                "skill_lines": [["Python"]],
+                "core_competencies": [],
+                "roles": [
+                    {"index": role["index"], "title": role.get("title") or "Engineer", "summary": None, "bullets": []}
+                    for role in roles
+                ],
+            }
+            if "education" in schema_model.model_fields:
+                values.update(education=[], languages=[])
+            if "section_headings" in schema_model.model_fields:
+                values["section_headings"] = {
+                    "skills": "Skills", "experience": "Experience", "education": "Education",
+                    "certifications": "Certifications", "languages": "Languages",
+                }
+            return schema_model(**values)
         if operation == "cover_letter_tailoring":
             return schema_model(
                 greeting="Dear Hiring Manager,",

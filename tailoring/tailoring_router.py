@@ -24,7 +24,6 @@ from shared.llm_structured import StructuredProviderError
 from shared.models import (
     CVRequest,
     Job,
-    JobMatchingResult,
     ProcessingJob,
     ProcessingJobStatus,
     ProcessingJobType,
@@ -54,20 +53,6 @@ def _item_error(kind: str, exc: Exception) -> str:
     return f"The {label} could not be generated"
 
 
-def _latest_scores(db: Session, user_id: str, profile_id: str, job_ids: list[str]) -> dict[str, int | None]:
-    """Most recent match score per job for this user and profile, if the job was ever matched."""
-    rows = db.execute(
-        select(JobMatchingResult.job_id, JobMatchingResult.score)
-        .where(
-            JobMatchingResult.user_id == user_id,
-            JobMatchingResult.profile_id == profile_id,
-            JobMatchingResult.job_id.in_(job_ids),
-        )
-        .order_by(JobMatchingResult.created_at)
-    ).all()
-    return {job_id: (round(score) if score is not None else None) for job_id, score in rows}
-
-
 async def _run_tailoring(
     proc_job_id: str, request_id: str, *, db: Session | None = None, retry_transient: bool = False
 ) -> None:
@@ -93,14 +78,12 @@ async def _run_tailoring(
         for kind in (KIND_CV, KIND_COVER_LETTER):
             document = get_default_document(db, user_id, kind)
             style[kind] = document.content if document else None
-        scores = _latest_scores(db, user_id, profile_row.id, request.job_ids)
         language = request.output_language
         items = plan_work_items(jobs, request.mode, request.cover_letter_enabled, request.cover_letter_mode)
 
         semaphore = asyncio.Semaphore(MAX_PARALLEL_LLM_CALLS)
 
         async def run(item):
-            score = scores.get(item.jobs[0].id) if item.kind == KIND_CV and item.scope == "per_job" else None
             async with semaphore:
                 context = (
                     proc_job_id,
@@ -113,7 +96,14 @@ async def _run_tailoring(
                     *context,
                 )
                 try:
-                    result = await generate_document(item, profile, language, style[item.kind], score)
+                    result = await generate_document(
+                        item,
+                        profile,
+                        language,
+                        style[item.kind],
+                        profile_language=profile_row.output_language,
+                        cv_style=request.cv_style or "detailed",
+                    )
                     logger.info(
                         "Tailoring item generated (processing_job_id=%s, kind=%s, scope=%s, target_count=%s)",
                         *context,
@@ -235,6 +225,7 @@ def _request_out(request: CVRequest, documents: list[TailoredCVRecord] | None = 
         "cv_mode": request.mode,
         "cover_letter": {"enabled": request.cover_letter_enabled, "mode": request.cover_letter_mode},
         "output_language": request.output_language,
+        "cv_style": request.cv_style or "detailed",
         "created_at": request.created_at,
     }
     if documents is not None:
@@ -296,6 +287,7 @@ async def create_tailoring_request(
         cover_letter_enabled=payload.cover_letter.enabled,
         cover_letter_mode=payload.cover_letter.mode if payload.cover_letter.enabled else None,
         output_language=payload.output_language,
+        cv_style=payload.cv_style.value,
     )
     try:
         db.add(request)

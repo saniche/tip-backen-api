@@ -1,12 +1,17 @@
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from api.schemas.common.enums import LegacyCvMode, TailoringMode
+from api.schemas.common.enums import CvStyle, LegacyCvMode, TailoringMode
 
 
 class CvTailoringRequest(BaseModel):
     model_config = ConfigDict(
         json_schema_extra={
-            "example": {"matching_ids": ["matching-123"], "mode": "per_job", "output_language": "English"}
+            "example": {
+                "matching_ids": ["matching-123"],
+                "mode": "per_job",
+                "output_language": "English",
+                "cv_style": "detailed",
+            }
         },
     )
 
@@ -20,6 +25,11 @@ class CvTailoringRequest(BaseModel):
     )
     output_language: str = Field(
         default="English", description="Language for generated CV content.", examples=["English"]
+    )
+    cv_style: CvStyle = Field(
+        default=CvStyle.DETAILED,
+        description="CV writing style: detailed (action plus scope or result) or simple (short one-line tasks).",
+        examples=["detailed"],
     )
     matching_id: str | None = Field(
         default=None,
@@ -55,6 +65,7 @@ class TailoringRequestIn(BaseModel):
                 "cv_mode": "per_job",
                 "cover_letter": {"enabled": True, "mode": "per_job"},
                 "output_language": "English",
+                "cv_style": "detailed",
             }
         },
     )
@@ -75,6 +86,11 @@ class TailoringRequestIn(BaseModel):
     )
     output_language: str = Field(
         default="English", description="Language for generated documents.", examples=["English"]
+    )
+    cv_style: CvStyle = Field(
+        default=CvStyle.DETAILED,
+        description="CV writing style: detailed (action plus scope or result) or simple (short one-line tasks).",
+        examples=["detailed"],
     )
 
     @model_validator(mode="after")

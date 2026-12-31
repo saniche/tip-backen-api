@@ -49,3 +49,40 @@ def test_cv_contract_denies_cross_owner_access(client):
             break
         time.sleep(0.01)
     assert client.get(f"/api/v1/cv/{status.json()['result_id']}", headers=other_headers).status_code == 404
+
+
+def test_cv_style_is_optional_validated_and_documented(client):
+    headers, matching_id = _profile_and_match(client, "cv-style-contract@example.com", "https://jobs.test/cv-style")
+    assert client.post("/api/v1/cv/tailor", headers=headers, json={"matching_id": matching_id}).status_code == 202
+    for style in ("detailed", "simple"):
+        response = client.post(
+            "/api/v1/cv/tailor", headers=headers, json={"matching_id": matching_id, "cv_style": style}
+        )
+        assert response.status_code == 202
+    invalid = client.post("/api/v1/cv/tailor", headers=headers, json={"matching_id": matching_id, "cv_style": "fancy"})
+    assert invalid.status_code == 422
+
+    schemas = client.app.openapi()["components"]["schemas"]
+    for name in ("CvTailoringRequest", "TailoringRequestIn"):
+        assert "cv_style" not in schemas[name].get("required", [])
+        assert schemas[name]["properties"]["cv_style"]["default"] == "detailed"
+    assert "cv_style" in schemas["TailoringRequestSummaryResponse"]["required"]
+    assert set(schemas["CvStyle"]["enum"]) == {"detailed", "simple"}
+
+
+def test_cv_llm_output_validation_rejects_discarded_or_unknown_fields():
+    import pytest
+    from pydantic import ValidationError
+
+    from cv.cv_tailoring import CvOutput
+
+    valid = {
+        "headline_titles": [], "tagline": None, "keywords": [], "summary": "", "skill_lines": [],
+        "core_competencies": [], "roles": [{"index": 0, "title": "T", "summary": None, "bullets": []}],
+    }
+    assert CvOutput.model_validate(valid).roles[0].index == 0
+    for extra in ({"target_role": "x"}, {"education": []}):
+        with pytest.raises(ValidationError):
+            CvOutput.model_validate({**valid, **extra})
+    with pytest.raises(ValidationError):
+        CvOutput.model_validate({**valid, "roles": [{**valid["roles"][0], "company": "Acme"}]})

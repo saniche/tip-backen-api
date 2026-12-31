@@ -44,22 +44,36 @@ def plan_work_items(
     return items
 
 
+CV_STYLE_REFERENCE_DEPRECATION = "The default CV style reference is deprecated and was ignored."
+
+
 async def generate_document(
     item: WorkItem,
     profile,
     output_language: str,
     style_reference: str | None,
-    match_score: int | None,
+    *,
+    profile_language: str | None = None,
+    cv_style: str = "detailed",
 ) -> GeneratedDocument:
     merged = merge_jobs(item.jobs)
     if item.kind == KIND_CV:
-        cv = await build_tailored_cv(profile, merged.data, match_score, output_language, style_reference)
-        return GeneratedDocument(render_tailored_cv_markdown(cv, profile), suggest_filename(cv, profile))
+        cv = await build_tailored_cv(
+            profile,
+            merged.data,
+            output_language,
+            profile_language,
+            cv_style,
+            posting_titles=merged.titles,
+            posting_count=merged.posting_count,
+        )
+        warning = CV_STYLE_REFERENCE_DEPRECATION if style_reference and style_reference.strip() else None
+        return GeneratedDocument(render_tailored_cv_markdown(cv, profile), suggest_filename(cv, profile), warning)
 
     letter, warning = await build_cover_letter(profile, merged.data, output_language, style_reference)
     title = merged.data.title or ""
     return GeneratedDocument(
         render_cover_letter_markdown(letter, profile, title, merged.company),
-        suggest_cover_letter_filename(profile, title, merged.company),
+        suggest_cover_letter_filename(profile, next(iter(merged.titles), title), merged.company),
         warning,
     )

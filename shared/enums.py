@@ -81,6 +81,11 @@ class LegacyCvMode(str, enum.Enum):
     GROUP_ALL = "group_all"
 
 
+class CvStyle(str, enum.Enum):
+    DETAILED = "detailed"
+    SIMPLE = "simple"
+
+
 class TailoringMode(str, enum.Enum):
     PER_JOB = "per_job"
     GENERAL = "general"

@@ -1,5 +1,6 @@
 from shared.enums import (
     ApplicationStatus,
+    CvStyle,
     JobInterestStatus,
     JobNormalizationStatus,
     JobStatus,
@@ -19,6 +20,7 @@ from shared.enums import (
 
 __all__ = [
     "ApplicationStatus",
+    "CvStyle",
     "JobInterestStatus",
     "JobNormalizationStatus",
     "JobStatus",

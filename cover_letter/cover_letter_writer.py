@@ -1,6 +1,6 @@
 from datetime import date
 
-from cv.markdown_writer import contact_lines, slugify
+from cv.markdown_writer import contact_lines, document_filename
 
 
 def render_cover_letter_markdown(
@@ -22,7 +22,4 @@ def render_cover_letter_markdown(
 
 
 def suggest_cover_letter_filename(profile, job_title: str, company: str | None) -> str:
-    name = slugify(getattr(profile, "Name", "") or "", fallback="") if profile is not None else ""
-    target = slugify(company or job_title or "", fallback="")
-    parts = [part for part in (name, target, "cover-letter") if part]
-    return "-".join(parts) + ".md"
+    return document_filename(profile, company, job_title, "letter")

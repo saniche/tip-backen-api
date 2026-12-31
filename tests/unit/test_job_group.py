@@ -26,7 +26,7 @@ def test_single_job_group_is_passed_through_unchanged():
     assert merged.data.title == "Engineer"
     assert merged.data.required == {"qualifications": ["BSc"], "skills": ["Python"]}
     assert merged.data.summary == "About"
-    assert merged.company == "Acme"
+    assert merged.company == "Acme" and merged.posting_count == 1
 
 
 def test_group_uses_every_job_not_only_the_first_and_ranks_shared_items_first():
@@ -36,6 +36,7 @@ def test_group_uses_every_job_not_only_the_first_and_ranks_shared_items_first():
     merged = merge_jobs([first, second])
 
     assert merged.data.title == "Python Engineer / Data Engineer"
+    assert merged.titles == ["Python Engineer", "Data Engineer"] and merged.posting_count == 2
     assert merged.data.required["skills"][0] == "Python"  # asked by both jobs, case-insensitive
     assert set(merged.data.required["skills"]) == {"Python", "SQL", "spark"}
     assert merged.data.required["qualifications"] == ["BSc"]

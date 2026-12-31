@@ -20,6 +20,7 @@ class MergedJob:
     data: JobData
     company: str | None
     titles: list[str]
+    posting_count: int = 1
 
 
 def _clean(values) -> list[str]:
@@ -83,4 +84,4 @@ def merge_jobs(jobs: list) -> MergedJob:
         summary=None,
         company=next(iter(companies)) if len(companies) == 1 else None,
     )
-    return MergedJob(data=data, company=data.company, titles=titles)
+    return MergedJob(data=data, company=data.company, titles=titles, posting_count=len(jobs))

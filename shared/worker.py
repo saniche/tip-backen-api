@@ -154,7 +154,7 @@ async def _run_handler(name: str, job_id: str, args: dict, db: Session, retry_tr
 
         await _run_cv_tailoring(
             job_id, args["user_id"], args["matching_ids"], args["mode"], args["output_language"],
-            args["request_id"], db=db, retry_transient=retry_transient,
+            args["request_id"], cv_style=args.get("cv_style", "detailed"), db=db, retry_transient=retry_transient,
         )
     elif name == "tailoring":
         from tailoring.tailoring_router import _run_tailoring

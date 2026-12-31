@@ -52,7 +52,7 @@ import logging
 logging.basicConfig(level=logging.INFO)
 import tailoring.tailoring_router as router
 from tailoring.tailoring_service import GeneratedDocument
-async def fake_document(*args):
+async def fake_document(*args, **kwargs):
     return GeneratedDocument(content="# Shared document", filename="FILENAME")
 router.generate_document = fake_document
 CRASH_SETUP

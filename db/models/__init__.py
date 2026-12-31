@@ -296,6 +296,7 @@ class CVRequest(Base):
     cover_letter_enabled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     cover_letter_mode: Mapped[str | None] = mapped_column(String, nullable=True)
     output_language: Mapped[str] = mapped_column(String, default="English", server_default="English")
+    cv_style: Mapped[str] = mapped_column(String, default="detailed", server_default="detailed")
 
 
 class UserDocument(Base):

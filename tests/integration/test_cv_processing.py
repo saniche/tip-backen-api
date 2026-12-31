@@ -1,3 +1,4 @@
+import json
 import time
 
 import pytest
@@ -8,8 +9,21 @@ from shared.llm_structured import StructuredProviderError
 from tests.keycloak_stub import issue_token
 
 
-@pytest.mark.parametrize("valid", [True, False])
-def test_cv_experience_validates_profile_fields_and_reports_failure_to_owner(client, monkeypatch, valid):
+def _cv_output(schema_model, **changes):
+    values = {
+        "headline_titles": ["Python Engineer"],
+        "tagline": None,
+        "keywords": [],
+        "summary": "Nurse",
+        "skill_lines": [],
+        "core_competencies": [],
+        "roles": [],
+    }
+    return schema_model(**{**values, **changes})
+
+
+@pytest.mark.parametrize("cv_style", [None, "detailed", "simple"])
+def test_cv_experience_copies_profile_fields_and_forwards_cv_style(client, monkeypatch, cv_style):
     token = issue_token(client, "cv-experience@example.com")["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     client.post(
@@ -42,38 +56,31 @@ def test_cv_experience_validates_profile_fields_and_reports_failure_to_owner(cli
     calls = []
 
     async def provider(system, user, schema_model, **kwargs):
-        calls.append(user)
-        return schema_model(
-            target_role="Python Engineer",
-            summary="Nurse",
-            skills=[],
-            education=[],
-            certifications=[],
-            experience=[
-                {
-                    "profile_index": 0,
-                    "title": "Community Care Lead",
-                    "company": "Care Hospital" if valid else "Wrong Hospital",
-                    "start_date": "2020",
-                    "end_date": "2023",
-                    "summary": "Supported patient care.",
-                    "descriptions": ["Delivered patient care"],
-                }
-            ],
+        calls.append(json.loads(user))
+        return _cv_output(
+            schema_model,
+            roles=[{
+                "index": 0,
+                "title": "Community Care Lead",
+                "summary": "Supported patient care.",
+                "bullets": ["Delivered patient care"],
+            }],
         )
 
     monkeypatch.setattr(cv_tailoring, "call_openai_structured", provider)
-    request = client.post("/api/v1/cv/tailor", headers=headers, json={"matching_id": match_id}).json()
+    payload = {"matching_id": match_id, **({"cv_style": cv_style} if cv_style else {})}
+    request = client.post("/api/v1/cv/tailor", headers=headers, json=payload).json()
     status = client.get(f"/api/v1/processing-jobs/{request['id']}", headers=headers).json()
     assert status["status"] == "done"
-    assert len(calls) == 1
+    assert len(calls) == 1 and calls[0]["cv_style"] == (cv_style or "detailed")
+    assert "Care Hospital" not in json.dumps(calls[0]) and "2020" not in json.dumps(calls[0])
     text = client.get(f"/api/v1/cv/{status['result_id']}/download", headers=headers).text
     assert "**Care Hospital**, Ottawa, ON\n**Community Care Lead, 2020 – 2023**" in text
     assert "Supported patient care." in text
     assert "Delivered patient care" in text
 
 
-def test_cv_skills_do_not_trigger_grounding_retries(client, monkeypatch):
+def test_cv_skills_absent_from_the_profile_are_dropped_without_retry(client, monkeypatch):
     token = issue_token(client, "cv-grounding@example.com")["access_token"]
     headers = {"Authorization": f"Bearer {token}"}
     client.post(
@@ -93,14 +100,11 @@ def test_cv_skills_do_not_trigger_grounding_retries(client, monkeypatch):
 
     async def provider(system, user, schema_model, **kwargs):
         calls.append(user)
-        return schema_model(
-            target_role="Python Engineer",
+        return _cv_output(
+            schema_model,
             summary="Award-winning Rust architect",
-            experience=[{"profile_index": 0, "title": "Engineer", "company": None, "start_date": None,
-                         "end_date": None, "descriptions": []}],
-            education=[],
-            certifications=[],
-            skills=["FastAPI", "Patient assessment"],
+            roles=[{"index": 0, "title": "Engineer", "summary": None, "bullets": []}],
+            skill_lines=[["FastAPI", "Patient assessment", "Python"]],
         )
 
     monkeypatch.setattr(cv_tailoring, "call_openai_structured", provider)
@@ -113,8 +117,8 @@ def test_cv_skills_do_not_trigger_grounding_retries(client, monkeypatch):
     assert len(cvs) == 1
     text = client.get(f"/api/v1/cv/{status['result_id']}/download", headers=headers).text
     assert "Award-winning Rust architect" in text
-    assert "FastAPI" in text
-    assert "Patient assessment" in text
+    assert "## Skills\nPython" in text
+    assert "FastAPI" not in text and "Patient assessment" not in text
 
 
 def test_cv_processing_persists_markdown_and_expiring_download_url(client):
