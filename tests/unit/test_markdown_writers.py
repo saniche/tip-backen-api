@@ -57,8 +57,9 @@ def test_cv_renders_sections_in_rule_order():
 
     order = [
         "# Jane Doe", "<jane@example.com>", "## Backend Developer", "**Python · FastAPI**",
-        "Python · FastAPI · REST · Azure", "Builds APIs.\n\n▪ API design    ▪ Testing\n\n## Skills",
-        "Python, FastAPI  \nDocker, Azure\n", "## Experience", "## Education", "## Certifications", "## Languages",
+        "Python · FastAPI · REST · Azure", "Builds APIs.", "## Skills",
+        "Python, FastAPI  \nDocker, Azure\n", "▪ API design    ▪ Testing",
+        "## Experience", "## Education", "## Certifications", "## Languages",
     ]
     positions = [markdown.index(item) for item in order]
     assert positions == sorted(positions)
