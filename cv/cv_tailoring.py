@@ -478,8 +478,11 @@ def _education(output: CvOutput, profile) -> list[str]:
     lines = []
     for index, source in enumerate(sources):
         item = translated.get(index)
-        degree = _text(item.degree) if item and _text(item.degree) else source.Degree
-        field_of_study = _text(item.field_of_study) if item and _text(item.field_of_study) else source.Field
+        degree = (_text(item.degree) if item and _text(item.degree) else source.Degree) if _text(source.Degree) else None
+        field_of_study = (
+            (_text(item.field_of_study) if item and _text(item.field_of_study) else source.Field)
+            if _text(source.Field) else None
+        )
         values = (degree, field_of_study, source.Institution, source.Year)
         rendered = ", ".join(text for text in (_text(value) for value in values) if text)
         if rendered:
