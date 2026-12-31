@@ -227,7 +227,13 @@ def set_llm_provider(provider: StructuredLLMProvider | None) -> None:
 
 
 async def call_openai_structured(
-    system: str, user: str, schema_model: Type[T], *, operation: str, model: str | None = None
+    system: str,
+    user: str,
+    schema_model: Type[T],
+    *,
+    operation: str,
+    model: str | None = None,
+    identity: dict | None = None,
 ) -> T:
     """
     Stable entry point already imported by every pipeline module. Despite the name — kept as-is
@@ -243,7 +249,7 @@ async def call_openai_structured(
     if not isinstance(user, str) or not isinstance(system, str):
         raise StructuredProviderError("Sensitive input must be locally extracted text.")
     try:
-        sanitized, tokenizer = await tokenize_input(user, operation)
+        sanitized, tokenizer = await tokenize_input(user, operation, identity)
         sanitized_system = await tokenizer.mask(system)
         result = await get_llm_provider().complete(
             sanitized_system + _TOKEN_INSTRUCTIONS,

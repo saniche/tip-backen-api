@@ -246,7 +246,10 @@ async def _gliner_spans(text: str) -> list[Span]:
         raise PrivacyError("Local PII detector is unavailable or returned invalid data.") from exc
 
 
-async def tokenize_input(user: str, operation: str) -> tuple[str, Tokenizer]:
+async def tokenize_input(
+    user: str, operation: str, identity: dict | None = None
+) -> tuple[str, Tokenizer]:
+    """identity holds known personal values to mask in structured input without sending them."""
     mode = os.getenv("PII_DETECTOR", "gliner").strip().lower()
     if mode not in {"code", "gliner"}:
         raise PrivacyError("PII detector mode is invalid.")
@@ -261,7 +264,7 @@ async def tokenize_input(user: str, operation: str) -> tuple[str, Tokenizer]:
         raise PrivacyError("Structured privacy input must be valid JSON.") from exc
     if not isinstance(context, dict) or not isinstance(context.get("profile"), dict):
         raise PrivacyError("Structured privacy input must contain a profile.")
-    tokenizer = Tokenizer(context["profile"])
+    tokenizer = Tokenizer({**context["profile"], **(identity or {})})
     style = context.get("style_reference")
     if style is not None and not isinstance(style, str):
         raise PrivacyError("Style reference must be locally extracted text.")

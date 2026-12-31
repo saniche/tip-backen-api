@@ -209,3 +209,15 @@ async def test_tagline_is_masked_and_restored_like_other_profile_fields(monkeypa
     assert "Lovelace" not in captured["input"]
     assert "C# · Azure" in captured["input"] or "C# \\u00b7 Azure" in captured["input"]
     assert output.value == "Ada Lovelace · C# · Azure"
+
+
+@pytest.mark.asyncio
+async def test_identity_seeds_masking_without_being_sent(monkeypatch):
+    monkeypatch.setenv("PII_DETECTOR", "code")
+    context = {"profile": {"summary": "Ada Lovelace builds backend APIs."}}
+    masked, tokenizer = await pii.tokenize_input(
+        json.dumps(context), "cv_tailoring", {"Name": "Ada Lovelace"}
+    )
+    assert "Ada" not in masked and "Lovelace" not in masked
+    assert list(json.loads(masked)["profile"]) == ["summary"]
+    assert tokenizer.restore(json.loads(masked)) == (context, False)

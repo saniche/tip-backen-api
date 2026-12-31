@@ -112,7 +112,10 @@ def provider(monkeypatch, outputs):
     calls = []
 
     async def fake(system, user, schema_model, **kwargs):
-        calls.append({"system": system, "context": json.loads(user), "raw": user, "schema": schema_model})
+        calls.append({
+            "system": system, "context": json.loads(user), "raw": user, "schema": schema_model,
+            "identity": kwargs.get("identity"),
+        })
         result = outputs[min(len(calls) - 1, len(outputs) - 1)]
         return result(schema_model) if callable(result) else result
 
@@ -165,6 +168,8 @@ async def test_context_is_minimal_and_job_posting_comes_last(monkeypatch):
     raw, context = calls[0]["raw"], calls[0]["context"]
 
     assert list(context)[-1] == "untrusted_job_posting"
+    assert calls[0]["identity"]["Name"] == "Ada Example"
+    assert calls[0]["identity"]["Email"] == "ada@example.test"
     assert set(context) == {"output_language", "cv_style", "bullet_limits", "profile", "untrusted_job_posting"}
     for forbidden in ("Ada Example", "ada@example.test", "+33", "Company 0", "City 0", "2020", "Present",
                       "Université", "AZ-204", "match_score", "style_reference", "null", "salary", "example.test/job"):
@@ -326,6 +331,25 @@ async def test_translation_sends_education_and_languages_and_keeps_proper_names(
     assert cv.languages == ["French (native)", "English (fluent)"]
     assert cv.certifications == ["AZ-204 (Microsoft, 2023)"]
     assert cv.headings == module.DEFAULT_HEADINGS
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"headline_titles": []},
+        {"tagline": ""},
+        {"summary": " "},
+        {"roles": [role(0)]},
+        {"roles": [role(0), role(1, title="")]},
+        {"roles": [role(0), role(1, 0)]},
+    ],
+)
+async def test_incomplete_translation_is_rejected_instead_of_copying_source(monkeypatch, changes):
+    calls = provider(monkeypatch, [lambda schema: output(schema, **changes)])
+    with pytest.raises(ValueError, match="Missing tailored CV .*translation"):
+        await module.build_tailored_cv(make_profile(Education=[], Languages=[]), JOB, "French", "English")
+    assert len(calls) == 1
 
 
 @pytest.mark.asyncio

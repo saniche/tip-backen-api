@@ -363,7 +363,7 @@ def build_context(
 # --- Output assembly ----------------------------------------------------------------------------
 
 
-def _experience(output: CvOutput, profile) -> list[TailoredExperience]:
+def _experience(output: CvOutput, profile, translate: bool) -> list[TailoredExperience]:
     sources = getattr(profile, "WorkExperiences", []) or []
     generated = _valid_entries(output.roles, len(sources), "role")
     if not generated:
@@ -372,6 +372,8 @@ def _experience(output: CvOutput, profile) -> list[TailoredExperience]:
     experience = []
     for index, source in enumerate(sources):
         item = generated.get(index)
+        if translate and (item is None or (source.Title and not _text(item.title))):
+            raise ValueError(f"Missing tailored CV role translation at profile index {index}")
         if item is None:
             logger.warning("Tailored CV role %s is missing from the output; using the profile title and summary", index)
             title, summary, bullets = source.Title, source.Summary, []
@@ -393,6 +395,8 @@ def _experience(output: CvOutput, profile) -> list[TailoredExperience]:
                         "Tailored CV role %s bullet %s exceeds %s characters", index, position, MAX_BULLET_CHARS
                     )
         if not bullets and not summary:
+            if translate and _text(source.Summary):
+                raise ValueError(f"Missing tailored CV role translation at profile index {index}")
             summary = source.Summary
         if index == 0 and not bullets and _realisations(source):
             logger.warning("Tailored CV most recent role has no bullets")
@@ -557,13 +561,27 @@ async def build_tailored_cv(
             feedback = f"Return at least one role whose index is a valid profile role index (0..{count - 1})."
             attempt_context = {"validation_feedback": feedback, **context}
         output = await call_openai_structured(
-            prompt, json.dumps(attempt_context, ensure_ascii=False), schema, operation="cv_tailoring"
+            prompt,
+            json.dumps(attempt_context, ensure_ascii=False),
+            schema,
+            operation="cv_tailoring",
+            # Not sent to the provider: only seeds local masking of these values in the profile prose.
+            identity={key: getattr(profile, key, "") for key in ("Name", "Email", "Phone", "LinkedIn")},
         )
         if _has_valid_role(output, profile):
             break
         logger.warning("Tailored CV attempt %s returned no valid experience entry", attempt + 1)
     assert output is not None
     if translate:
+        roles = getattr(profile, "WorkExperiences", []) or []
+        profile_titles = [*(getattr(profile, "PreferredJobTitles", []) or []), *(role.Title for role in roles)]
+        for name, source_text, generated in (
+            ("headline", _dedupe(profile_titles), _dedupe(output.headline_titles)),
+            ("tagline", _text(getattr(profile, "Tagline", "")), _text(output.tagline)),
+            ("summary", _text(profile.Summary), _text(output.summary)),
+        ):
+            if source_text and not generated:
+                raise ValueError(f"Missing tailored CV {name} translation")
         for section, source_field, fields in (
             ("education", "Education", ("degree", "field_of_study")),
             ("languages", "Languages", ("text",)),
@@ -593,7 +611,7 @@ async def build_tailored_cv(
         summary=_text(output.summary) or _text(profile.Summary),
         skill_lines=_skill_lines(output, profile),
         core_competencies=_dedupe(output.core_competencies)[:MAX_COMPETENCIES],
-        experience=_experience(output, profile),
+        experience=_experience(output, profile, translate),
         education=_education(output, profile),
         certifications=_certifications(profile),
         languages=_languages(output, profile),

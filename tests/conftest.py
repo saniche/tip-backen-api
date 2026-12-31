@@ -75,7 +75,7 @@ def eager_background_queue(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def structured_ai_provider(monkeypatch):
-    async def fake_call(system, user, schema_model, *, operation, model=None):
+    async def fake_call(system, user, schema_model, *, operation, model=None, identity=None):
         if operation == "profile_builder":
             return schema_model(
                 Name="Test Candidate", Email="", Phone="", Location="", LinkedIn="", HeadlineTitles=[], Tagline="",
